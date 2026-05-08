@@ -1,24 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional
-from pathlib import Path
 import json
+from pathlib import Path
+from typing import Dict, List, Optional
 
 import pandas as pd
-import numpy as np
-from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 def _load_alarm_config() -> Dict[str, List[dict]]:
@@ -33,7 +22,9 @@ def _load_alarm_config() -> Dict[str, List[dict]]:
     return data.get("alarms", {})
 
 
-def _get_threshold_for_building(building: str, type_mesure: str = "Puissance") -> Optional[float]:
+def _get_threshold_for_building(
+    building: str, type_mesure: str = "Puissance"
+) -> Optional[float]:
     alarms = _load_alarm_config().get(building, [])
     for alarm in alarms:
         if alarm.get("type_mesure") == type_mesure and alarm.get("statut") == "active":
@@ -55,14 +46,14 @@ def build_puissance(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    df = df.loc[str(start_date):str(end_date)]
+    df = df.loc[str(start_date) : str(end_date)]
     if df.empty:
         return {
             "period": {"start_date": start_date, "end_date": end_date},
@@ -73,27 +64,32 @@ def build_puissance(
         }
 
     # Daily stats: max power and peak time
-    def _daily_peak(x: pd.DataFrame) -> pd.Series:
-        if x.empty:
+    def _daily_peak(x: object) -> pd.Series:
+        frame = as_any(x)
+        if frame.empty:
             return pd.Series({"Puissance_Max": 0.0, "Heure_Pic": None})
-        max_val = x["Puissance_moyenne_kW"].max()
+        max_val = frame["Puissance_moyenne_kW"].max()
         if max_val <= 0:
             return pd.Series({"Puissance_Max": 0.0, "Heure_Pic": None})
-        idx = x["Puissance_moyenne_kW"].idxmax()
+        idx = frame["Puissance_moyenne_kW"].idxmax()
         return pd.Series({"Puissance_Max": float(max_val), "Heure_Pic": idx.time()})
 
-    daily_stats = df.groupby(pd.Grouper(freq="D")).apply(_daily_peak).dropna()
+    daily_stats = as_any(df.groupby(pd.Grouper(freq="D")).apply(_daily_peak).dropna())
     filtered_data = daily_stats[daily_stats["Puissance_Max"] > 0]
 
     threshold_kw = _get_threshold_for_building(blob_name)
     effective_threshold = float("inf") if threshold_kw is None else float(threshold_kw)
 
-    threshold_exceeded = filtered_data[filtered_data["Puissance_Max"] > effective_threshold]
+    threshold_exceeded = filtered_data[
+        filtered_data["Puissance_Max"] > effective_threshold
+    ]
 
     daily = []
     for idx, row in filtered_data.iterrows():
         status = "exceeded" if row["Puissance_Max"] > effective_threshold else "normal"
-        heure_pic = row["Heure_Pic"].strftime("%H:%M") if pd.notnull(row["Heure_Pic"]) else None
+        heure_pic = (
+            row["Heure_Pic"].strftime("%H:%M") if pd.notnull(row["Heure_Pic"]) else None
+        )
         daily.append(
             {
                 "date": idx.date().isoformat(),
@@ -105,7 +101,9 @@ def build_puissance(
 
     alerts_items = []
     for idx, row in threshold_exceeded.iterrows():
-        heure_pic = row["Heure_Pic"].strftime("%H:%M") if pd.notnull(row["Heure_Pic"]) else None
+        heure_pic = (
+            row["Heure_Pic"].strftime("%H:%M") if pd.notnull(row["Heure_Pic"]) else None
+        )
         alerts_items.append(
             {
                 "date": idx.date().isoformat(),
@@ -119,25 +117,35 @@ def build_puissance(
     total_days = int(len(filtered_data))
     alerts_rate = float(alerts_count / total_days * 100) if total_days > 0 else 0.0
 
-    avg_exceeded = float(threshold_exceeded["Puissance_Max"].mean()) if alerts_count > 0 else 0.0
-    max_exceeded = float(threshold_exceeded["Puissance_Max"].max()) if alerts_count > 0 else 0.0
+    avg_exceeded = (
+        float(threshold_exceeded["Puissance_Max"].mean()) if alerts_count > 0 else 0.0
+    )
+    max_exceeded = (
+        float(threshold_exceeded["Puissance_Max"].max()) if alerts_count > 0 else 0.0
+    )
 
     avg_power = float(filtered_data["Puissance_Max"].mean()) if total_days > 0 else 0.0
     max_power = float(filtered_data["Puissance_Max"].max()) if total_days > 0 else 0.0
     max_date = None
     if total_days > 0:
-        max_idx = filtered_data["Puissance_Max"].idxmax()
+        max_idx = as_any(filtered_data["Puissance_Max"].idxmax())
         max_date = max_idx.date().isoformat()
 
     # Most common peak hour
     hours = [
-        t.hour for t in filtered_data["Heure_Pic"].dropna().tolist() if hasattr(t, "hour")
+        t.hour
+        for t in filtered_data["Heure_Pic"].dropna().tolist()
+        if hasattr(t, "hour")
     ]
     most_common_hour = None
     if hours:
-        most_common_hour = int(pd.Series(hours).mode()[0])
+        most_common_hour = int(as_any(pd.Series(hours).mode())[0])
 
-    conformity_rate = float(((total_days - alerts_count) / total_days) * 100) if total_days > 0 else 0.0
+    conformity_rate = (
+        float(((total_days - alerts_count) / total_days) * 100)
+        if total_days > 0
+        else 0.0
+    )
 
     return {
         "period": {"start_date": start_date, "end_date": end_date},

@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
 import unicodedata
+from typing import Dict, List
 
 import pandas as pd
-import numpy as np
-from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
+from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 SUPERFICIES = {
     "B11_hors salle spectacle": 2500,
@@ -33,16 +31,6 @@ def _normalize(text: str) -> str:
     return normalized.lower()
 
 
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
-
-
 def _find_superficie(blob_name: str) -> float | None:
     blob_norm = _normalize(blob_name)
     for key, superficie in SUPERFICIES.items():
@@ -57,7 +45,7 @@ def _load_data(repo: DataRepository, blob_name: str) -> pd.DataFrame:
         raise AzureDataError("Missing Date column")
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    return _replace_outliers_with_mean(df)
+    return as_any(replace_outliers_with_mean(df))
 
 
 def _display_name(blob_name: str) -> str:
@@ -91,12 +79,12 @@ def build_batiments(
         dfs[building] = df
         superficie_info[building] = _find_superficie(building)
 
-    min_date = min(df.index.min().date() for df in dfs.values()).isoformat()
-    max_date = max(df.index.max().date() for df in dfs.values()).isoformat()
+    min_date = min(as_any(df).index.min().date() for df in dfs.values()).isoformat()
+    max_date = max(as_any(df).index.max().date() for df in dfs.values()).isoformat()
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_dfs = {b: df.loc[str(start_date):str(end_date)] for b, df in dfs.items()}
+    filtered_dfs = {b: df.loc[str(start_date) : str(end_date)] for b, df in dfs.items()}
 
     resample_map = {
         "Heure": "H",
@@ -111,11 +99,14 @@ def build_batiments(
         aggregation = "Jour"
 
     metric = metric.capitalize()
-    metric_col = "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
+    metric_col = (
+        "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
+    )
     ylabel = "kWh" if metric == "Energie" else "kW"
 
     series = []
     for building, df in filtered_dfs.items():
+        df = as_any(df)
         resampled = df.resample(resample_map[aggregation]).agg(
             {
                 "Energie_periode_kWh": "sum" if metric == "Energie" else "mean",
@@ -150,6 +141,7 @@ def build_batiments(
     # Insights
     insights_data = {}
     for building, df in filtered_dfs.items():
+        df = as_any(df)
         total_energy = float(df["Energie_periode_kWh"].sum())
         mean_energy = float(df["Energie_periode_kWh"].mean())
         mean_power = float(df["Puissance_moyenne_kW"].mean())

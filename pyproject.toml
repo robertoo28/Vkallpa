@@ -1,0 +1,61 @@
+[project]
+name = "vkallpa"
+version = "0.1.0"
+description = "Backend API for V-Kallpa energy monitoring."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "azure-storage-blob",
+    "cachetools",
+    "fastapi",
+    "numpy",
+    "openpyxl",
+    "pandas",
+    "passlib[bcrypt]",
+    "pydantic-settings",
+    "pymongo",
+    "python-dotenv",
+    "python-jose[cryptography]",
+    "scipy",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "mongomock",
+    "pyright",
+    "pytest",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["backend/tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+extend-exclude = [
+    ".venv",
+    "backend/.venv",
+    "frontend/node_modules",
+    "frontend/dist",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pyright]
+include = ["backend"]
+exclude = [
+    "**/__pycache__",
+    ".venv",
+    "backend/.venv",
+    "frontend/node_modules",
+    "frontend/dist",
+]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"

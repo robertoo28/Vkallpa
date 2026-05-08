@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Dict, List
 import unicodedata
+from typing import Dict, List
 
-import pandas as pd
-
-from .data_repository import DataRepository, AzureDataError
+from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, numeric_sum
+from .parent_mapping import build_parent_mapping
 
 
 def _normalize(text: str) -> str:
@@ -14,36 +14,6 @@ def _normalize(text: str) -> str:
     normalized = unicodedata.normalize("NFKD", text)
     normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     return " ".join(normalized.lower().split())
-
-
-def _build_parent_mapping() -> Dict[str, str]:
-    # Accentless mapping (matches Dashboard_Multi), but normalization allows accented names too.
-    return {
-        "Compteur electrique chauffage armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ventilation armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ascenseur AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure CTA AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure VDI AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur (fictif) RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+1.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+2.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur electrique photovoltaique AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique eclairage AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique PC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique CVC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique eclairage TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique PCFM TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique CVC TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique ballon ECS TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique eclairage TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique PCFM TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite exterieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite interieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "UO Compteur electrique CVC TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur energie thermique CTA double flux.xlsx": "UO Compteur energie thermique sous-station.xlsx",
-    }
 
 
 def _resolve_parent(
@@ -85,7 +55,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
 
-        annual_consumption = float(pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum())
+        annual_consumption = numeric_sum(df_monthly["Energie_periode_kWh"])
         file_data[blob] = annual_consumption
 
     if not file_data:
@@ -98,8 +68,10 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
             "table": [],
         }
 
-    parent_mapping = _build_parent_mapping()
-    parent_mapping_norm = {_normalize(k): _normalize(v) for k, v in parent_mapping.items()}
+    parent_mapping = build_parent_mapping()
+    parent_mapping_norm = {
+        _normalize(k): _normalize(v) for k, v in parent_mapping.items()
+    }
     norm_to_actual = {_normalize(name): name for name in file_data.keys()}
 
     parents: Dict[str, Dict[str, object]] = {}
@@ -115,9 +87,9 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
             if parent_file not in parents:
                 parents[parent_file] = {
                     "consumption": float(file_data.get(parent_file, 0.0)),
-                    "children": [],
+                    "children": as_any([]),
                 }
-            parents[parent_file]["children"].append(
+            as_any(parents[parent_file]["children"]).append(
                 {
                     "building": _format_building_name(file_name),
                     "consumption_kwh": float(consumption),
@@ -127,16 +99,26 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
             if file_name not in parents:
                 parents[file_name] = {
                     "consumption": float(consumption),
-                    "children": [],
+                    "children": as_any([]),
                 }
 
-    sorted_parents = sorted(parents.items(), key=lambda x: x[1]["consumption"], reverse=True)
-    total_annual = float(sum(parent_info["consumption"] for _, parent_info in sorted_parents))
+    sorted_parents = sorted(
+        parents.items(),
+        key=lambda x: float(as_any(x[1])["consumption"]),
+        reverse=True,
+    )
+    total_annual = float(
+        sum(
+            float(as_any(parent_info)["consumption"])
+            for _, parent_info in sorted_parents
+        )
+    )
 
     ranking: List[Dict[str, object]] = []
     table: List[Dict[str, object]] = []
     for parent_file, parent_info in sorted_parents:
         parent_name = _format_building_name(parent_file)
+        parent_info = as_any(parent_info)
         children = sorted(
             parent_info["children"],
             key=lambda x: -x["consumption_kwh"],

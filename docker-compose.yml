@@ -11,5 +11,55 @@ services:
     volumes:
       - mongo_data:/data/db
 
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: vkallpa-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: vkallpa-backend
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - mailpit
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config.dev.json:/app/config.dev.json:ro
+    environment:
+      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:-vkallpa}:${MONGO_ROOT_PASSWORD:-vkallpa_dev}@mongo:27017/?authSource=admin
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-vkallpa}
+      MONGO_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-vkallpa}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-vkallpa_dev}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD_HASH: ${BOOTSTRAP_ADMIN_PASSWORD_HASH:-plain:admin}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_secret}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}
+      SMTP_ENABLED: ${SMTP_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@vkallpa.local}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
+      AZURE_STORAGE_CONTAINER_NAME: ${AZURE_STORAGE_CONTAINER_NAME:-}
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: vkallpa-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
 volumes:
   mongo_data:

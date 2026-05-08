@@ -1,22 +1,11 @@
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict
 
 import pandas as pd
-import numpy as np
-from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 def build_profils(
@@ -31,14 +20,14 @@ def build_profils(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    df = df.loc[str(start_date):str(end_date)]
+    df = df.loc[str(start_date) : str(end_date)]
     if df.empty:
         return {
             "period": {"start_date": start_date, "end_date": end_date},
@@ -55,11 +44,24 @@ def build_profils(
     df["Jour_Mois"] = df.index.day
 
     english_to_french = {
-        "Monday": "Lundi", "Tuesday": "Mardi", "Wednesday": "Mercredi", "Thursday": "Jeudi",
-        "Friday": "Vendredi", "Saturday": "Samedi", "Sunday": "Dimanche",
-        "January": "Janvier", "February": "Fevrier", "March": "Mars", "April": "Avril",
-        "May": "Mai", "June": "Juin", "July": "Juillet", "August": "Aout",
-        "September": "Septembre", "October": "Octobre", "November": "Novembre",
+        "Monday": "Lundi",
+        "Tuesday": "Mardi",
+        "Wednesday": "Mercredi",
+        "Thursday": "Jeudi",
+        "Friday": "Vendredi",
+        "Saturday": "Samedi",
+        "Sunday": "Dimanche",
+        "January": "Janvier",
+        "February": "Fevrier",
+        "March": "Mars",
+        "April": "Avril",
+        "May": "Mai",
+        "June": "Juin",
+        "July": "Juillet",
+        "August": "Aout",
+        "September": "Septembre",
+        "October": "Octobre",
+        "November": "Novembre",
         "December": "Decembre",
     }
 
@@ -67,20 +69,50 @@ def build_profils(
     df["Mois"] = df["Mois_EN"].map(english_to_french)
     df.drop(columns=["Jour_Semaine_EN", "Mois_EN"], inplace=True)
 
-    jours_ordre = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
-    mois_ordre = ["Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre"]
+    jours_ordre = [
+        "Lundi",
+        "Mardi",
+        "Mercredi",
+        "Jeudi",
+        "Vendredi",
+        "Samedi",
+        "Dimanche",
+    ]
+    mois_ordre = [
+        "Janvier",
+        "Fevrier",
+        "Mars",
+        "Avril",
+        "Mai",
+        "Juin",
+        "Juillet",
+        "Aout",
+        "Septembre",
+        "Octobre",
+        "Novembre",
+        "Decembre",
+    ]
 
     # 1. Profil journalier (24h)
     daily_profile = (
-        df.groupby(["Jour_Semaine", "Heure"])["Energie_periode_kWh"].mean().reset_index()
+        df.groupby(["Jour_Semaine", "Heure"])["Energie_periode_kWh"]
+        .mean()
+        .reset_index()
     )
 
     # Stats for daily profile
     if not daily_profile.empty:
-        peak_hour = int(daily_profile.loc[daily_profile["Energie_periode_kWh"].idxmax(), "Heure"])
-        min_hour = int(daily_profile.loc[daily_profile["Energie_periode_kWh"].idxmin(), "Heure"])
+        peak_hour = int(
+            daily_profile.loc[daily_profile["Energie_periode_kWh"].idxmax(), "Heure"]
+        )
+        min_hour = int(
+            daily_profile.loc[daily_profile["Energie_periode_kWh"].idxmin(), "Heure"]
+        )
         variation = (
-            (daily_profile["Energie_periode_kWh"].max() - daily_profile["Energie_periode_kWh"].min())
+            (
+                daily_profile["Energie_periode_kWh"].max()
+                - daily_profile["Energie_periode_kWh"].min()
+            )
             / daily_profile["Energie_periode_kWh"].mean()
             * 100
             if daily_profile["Energie_periode_kWh"].mean() > 0
@@ -139,8 +171,12 @@ def build_profils(
     }
 
     if not monthly_year_profile.empty:
-        mois_max = monthly_year_profile.loc[monthly_year_profile["Energie_periode_kWh"].idxmax(), "Mois"]
-        mois_min = monthly_year_profile.loc[monthly_year_profile["Energie_periode_kWh"].idxmin(), "Mois"]
+        mois_max = monthly_year_profile.loc[
+            monthly_year_profile["Energie_periode_kWh"].idxmax(), "Mois"
+        ]
+        mois_min = monthly_year_profile.loc[
+            monthly_year_profile["Energie_periode_kWh"].idxmin(), "Mois"
+        ]
         var_mensuelle = (
             monthly_year_profile["Energie_periode_kWh"].std()
             / monthly_year_profile["Energie_periode_kWh"].mean()

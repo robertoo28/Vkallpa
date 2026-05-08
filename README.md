@@ -5,7 +5,8 @@ Esta guía te permite ejecutar **backend** y **frontend** desde una sola consola
 ## Requisitos
 - Python 3.11+
 - Node.js 18+ (en tu máquina hay `v24.10.0`)
-- Acceso a Azure Blob Storage configurado en `config.dev.json`
+- Acceso a Azure Blob Storage configurado en `config.dev.json` o con
+  `AZURE_STORAGE_CONNECTION_STRING` y `AZURE_STORAGE_CONTAINER_NAME`
 
 ## 1) Backend (FastAPI)
 
@@ -21,14 +22,12 @@ JWT_EXPIRE_MINUTES=60
 
 ### Instalación
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r backend/requirements.txt
+uv sync --locked --dev
 ```
 
 ### Ejecutar
 ```powershell
-uvicorn backend.app.main:app --reload
+uv run uvicorn backend.app.main:app --reload
 ```
 
 Backend disponible en: `http://127.0.0.1:8000`
@@ -38,7 +37,7 @@ Backend disponible en: `http://127.0.0.1:8000`
 ### Instalación
 ```powershell
 cd frontend
-npm install
+npm ci
 ```
 
 ### Ejecutar
@@ -61,24 +60,48 @@ En PowerShell puedes abrir dos pestañas dentro de la **misma consola**:
 
 1. **Pestaña 1 (backend):**
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r backend/requirements.txt
-uvicorn backend.app.main:app --reload
+uv sync --locked --dev
+uv run uvicorn backend.app.main:app --reload
 ```
 
 2. **Pestaña 2 (frontend):**
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 Si necesitas hacerlo con un solo proceso en la misma pestaña, puedes usar `Start-Process`:
 ```powershell
-Start-Process powershell "-NoExit", "-Command", "uvicorn backend.app.main:app --reload"
+Start-Process powershell "-NoExit", "-Command", "uv run uvicorn backend.app.main:app --reload"
 Start-Process powershell "-NoExit", "-Command", "cd frontend; npm run dev"
 ```
+
+## Docker local
+
+```powershell
+docker compose build
+docker compose up -d
+```
+
+- Frontend: `http://localhost:8080`
+- Backend: `http://localhost:8000`
+- Mailpit: `http://localhost:8025`
+
+Mailpit expone SMTP en `localhost:1025` y captura los correos locales de
+recuperacion de contrasena e invitacion de usuarios.
+
+Para detener los servicios:
+
+```powershell
+docker compose down
+```
+
+## CI/CD
+
+GitHub Actions valida backend, frontend y builds Docker. En `main` publica:
+- `ghcr.io/robertoo28/testvkallpa-backend`
+- `ghcr.io/robertoo28/testvkallpa-frontend`
 
 ## Acceso
 - Frontend: `http://127.0.0.1:5173`

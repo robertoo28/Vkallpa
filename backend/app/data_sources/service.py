@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import io
+from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any, Literal
 
+import pandas as pd
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import HTTPException, status
-import pandas as pd
 
 from ..auth.service import CurrentUserContext
 from ..core.constants import ROLE_COMPANY_ADMIN, ROLE_VKALLPA_ADMIN
@@ -19,6 +19,7 @@ from ..core.mongo import (
     serialize_mongo_id,
 )
 from ..services.data_repository import AzureDataError, DataRepository
+from ..services.pandas_helpers import as_any
 from .schemas import (
     DataSourceConfigRequest,
     DataSourceFieldMapping,
@@ -341,7 +342,9 @@ def _validate_column_values(
     timestamp_column = mapping.get("timestamp")
     if timestamp_column is not None and timestamp_column in df.columns:
         series = df[timestamp_column].dropna()
-        invalid_count = int(pd.to_datetime(series, errors="coerce").isna().sum())
+        invalid_count = int(
+            as_any(pd.to_datetime(series, errors="coerce")).isna().sum()
+        )
         if invalid_count:
             errors.append(
                 {
@@ -357,7 +360,7 @@ def _validate_column_values(
         if column is None or column not in df.columns:
             continue
         series = df[column].dropna()
-        invalid_count = int(pd.to_numeric(series, errors="coerce").isna().sum())
+        invalid_count = int(as_any(pd.to_numeric(series, errors="coerce")).isna().sum())
         if invalid_count:
             errors.append(
                 {

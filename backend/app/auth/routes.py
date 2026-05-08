@@ -19,7 +19,6 @@ from .service import (
     request_password_reset,
 )
 
-
 router = APIRouter()
 
 

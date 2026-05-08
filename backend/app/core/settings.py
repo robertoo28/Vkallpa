@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 _root_env = Path(__file__).resolve().parents[3] / ".env"
 _backend_env = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(_root_env)
@@ -67,6 +66,41 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "PASSWORD_RESET_EXPIRE_MINUTES",
             "password_reset_expire_minutes",
+        ),
+    )
+    smtp_enabled: bool = Field(
+        False,
+        validation_alias=AliasChoices("SMTP_ENABLED", "smtp_enabled"),
+    )
+    smtp_host: str = Field(
+        "127.0.0.1",
+        validation_alias=AliasChoices("SMTP_HOST", "smtp_host"),
+    )
+    smtp_port: int = Field(
+        1025,
+        validation_alias=AliasChoices("SMTP_PORT", "smtp_port"),
+    )
+    smtp_from_email: str = Field(
+        "no-reply@vkallpa.local",
+        validation_alias=AliasChoices("SMTP_FROM_EMAIL", "smtp_from_email"),
+    )
+    smtp_username: str | None = Field(
+        None,
+        validation_alias=AliasChoices("SMTP_USERNAME", "smtp_username"),
+    )
+    smtp_password: str | None = Field(
+        None,
+        validation_alias=AliasChoices("SMTP_PASSWORD", "smtp_password"),
+    )
+    smtp_starttls: bool = Field(
+        False,
+        validation_alias=AliasChoices("SMTP_STARTTLS", "smtp_starttls"),
+    )
+    smtp_timeout_seconds: float = Field(
+        10.0,
+        validation_alias=AliasChoices(
+            "SMTP_TIMEOUT_SECONDS",
+            "smtp_timeout_seconds",
         ),
     )
     frontend_base_url: str = Field(

@@ -2,7 +2,8 @@
 
 ## Requisitos
 - Python 3.11+
-- Acceso a Azure Blob Storage configurado en `config.dev.json` (raíz del repo)
+- Acceso a Azure Blob Storage configurado en `config.dev.json` (raiz del repo)
+  o con `AZURE_STORAGE_CONNECTION_STRING` y `AZURE_STORAGE_CONTAINER_NAME`
 
 ## Configuración rápida
 
@@ -13,23 +14,35 @@ AUTH_USERNAME=admin
 AUTH_PASSWORD_HASH=plain:admin
 JWT_SECRET=tu_secreto
 JWT_EXPIRE_MINUTES=60
+SMTP_ENABLED=false
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_FROM_EMAIL=no-reply@vkallpa.local
 ```
 
 2) Instalar dependencias:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r backend/requirements.txt
+uv sync --locked --dev
 ```
 
 3) Ejecutar API:
 
 ```powershell
-uvicorn backend.app.main:app --reload
+uv run uvicorn backend.app.main:app --reload
 ```
 
 La API corre en `http://127.0.0.1:8000`.
+
+## SMTP local
+El entorno Docker incluye Mailpit para capturar correos de desarrollo:
+
+- SMTP: `localhost:1025`
+- Bandeja web: `http://localhost:8025`
+
+Con `docker compose up -d --build`, el backend usa `SMTP_HOST=mailpit` y
+`SMTP_ENABLED=true`. Si ejecutas el backend fuera de Docker, levanta Mailpit y
+activa `SMTP_ENABLED=true` en `backend/.env`.
 
 ## Endpoints clave
 - `POST /api/v1/auth/login`

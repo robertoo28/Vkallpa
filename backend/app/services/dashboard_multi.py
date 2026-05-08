@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List
 import unicodedata
+from typing import Dict, List
 
 import pandas as pd
 
-from .data_repository import DataRepository, AzureDataError
+from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, numeric_sum
+from .parent_mapping import build_parent_mapping
 
 
 def _normalize(text: str) -> str:
@@ -14,35 +16,6 @@ def _normalize(text: str) -> str:
     normalized = unicodedata.normalize("NFKD", text)
     normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     return " ".join(normalized.lower().split())
-
-
-def _build_parent_mapping() -> Dict[str, str]:
-    return {
-        "Compteur electrique chauffage armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ventilation armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ascenseur AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure CTA AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure VDI AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur (fictif) RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+1.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+2.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur electrique photovoltaique AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique eclairage AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique PC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique CVC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique eclairage TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique PCFM TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique CVC TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique ballon ECS TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique eclairage TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique PCFM TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite exterieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite interieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "UO Compteur electrique CVC TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur energie thermique CTA double flux.xlsx": "UO Compteur energie thermique sous-station.xlsx",
-    }
 
 
 def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
@@ -57,7 +30,7 @@ def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
             continue
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
-        annual = float(pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum())
+        annual = numeric_sum(df_monthly["Energie_periode_kWh"])
         file_data[blob] = annual
     return file_data
 
@@ -101,7 +74,9 @@ def _classify_equipment(name: str) -> tuple[str, str, str]:
     else:
         fluide = "Electricite"
 
-    if any(x in nom_lower for x in ["cvc", "chauffage", "ventilation", "climatisation"]):
+    if any(
+        x in nom_lower for x in ["cvc", "chauffage", "ventilation", "climatisation"]
+    ):
         usage = "CVC"
     elif "eclairage" in nom_lower:
         usage = "Eclairage"
@@ -119,8 +94,12 @@ def _classify_equipment(name: str) -> tuple[str, str, str]:
     return batiment, fluide, usage
 
 
-def _get_main_counters_only(file_data: Dict[str, float], parent_mapping: Dict[str, str]) -> Dict[str, float]:
-    parent_mapping_norm = {_normalize(k): _normalize(v) for k, v in parent_mapping.items()}
+def _get_main_counters_only(
+    file_data: Dict[str, float], parent_mapping: Dict[str, str]
+) -> Dict[str, float]:
+    parent_mapping_norm = {
+        _normalize(k): _normalize(v) for k, v in parent_mapping.items()
+    }
     all_parents_norm = set(parent_mapping_norm.values())
 
     main_counters: Dict[str, float] = {}
@@ -128,13 +107,18 @@ def _get_main_counters_only(file_data: Dict[str, float], parent_mapping: Dict[st
         filename_norm = _normalize(filename)
         if filename_norm in all_parents_norm:
             main_counters[filename] = consumption
-        elif filename_norm not in parent_mapping_norm and filename_norm not in all_parents_norm:
+        elif (
+            filename_norm not in parent_mapping_norm
+            and filename_norm not in all_parents_norm
+        ):
             main_counters[filename] = consumption
 
     return main_counters
 
 
-def _simulate_university_usage_distribution(total_consumption: float) -> Dict[str, float]:
+def _simulate_university_usage_distribution(
+    total_consumption: float,
+) -> Dict[str, float]:
     usage_distribution = {
         "Chauffage": 0.35,
         "Eclairage": 0.20,
@@ -168,7 +152,7 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
             "summary": {},
         }
 
-    parent_mapping = _build_parent_mapping()
+    parent_mapping = build_parent_mapping()
     main_counters = _get_main_counters_only(file_data, parent_mapping)
 
     data_analysis: List[Dict[str, object]] = []
@@ -185,11 +169,13 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
             }
         )
 
-    df = pd.DataFrame(data_analysis)
+    df = as_any(pd.DataFrame(data_analysis))
 
     total_kwh = float(df["consommation_kwh"].sum())
     total_electric = float(df[df["fluide"] == "Electricite"]["consommation_kwh"].sum())
-    total_thermique = float(df[df["fluide"] == "Energie thermique"]["consommation_kwh"].sum())
+    total_thermique = float(
+        df[df["fluide"] == "Energie thermique"]["consommation_kwh"].sum()
+    )
     total_eau = float(df[df["fluide"] == "Eau"]["consommation_kwh"].sum())
     total_gaz = float(df[df["fluide"] == "Gaz"]["consommation_kwh"].sum())
     nb_compteurs = int(len(df))
@@ -199,7 +185,10 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
     par_batiment_ordonne = par_batiment.reindex(batiments_ordre)
 
     usage_distribution = _simulate_university_usage_distribution(total_kwh)
-    hours_distribution = {"Heures ouvrees": total_kwh * 0.65, "Hors heures": total_kwh * 0.35}
+    hours_distribution = {
+        "Heures ouvrees": total_kwh * 0.65,
+        "Hors heures": total_kwh * 0.35,
+    }
 
     par_fluide = df.groupby("fluide")["consommation_kwh"].sum()
     par_fluide = par_fluide[par_fluide > 0]
@@ -222,10 +211,12 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
                 if pd.notna(val)
             ],
             "usage_distribution": [
-                {"usage": name, "kwh": float(val)} for name, val in usage_distribution.items()
+                {"usage": name, "kwh": float(val)}
+                for name, val in usage_distribution.items()
             ],
             "hours_distribution": [
-                {"label": name, "kwh": float(val)} for name, val in hours_distribution.items()
+                {"label": name, "kwh": float(val)}
+                for name, val in hours_distribution.items()
             ],
             "fluid_distribution": [
                 {"fluide": name, "kwh": float(val)} for name, val in par_fluide.items()

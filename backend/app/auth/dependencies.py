@@ -13,7 +13,6 @@ from ..core.settings import settings
 from ..services.data_repository import DataRepository, ScopedDataRepository, get_repo
 from .service import CurrentUserContext, get_current_user_context
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 

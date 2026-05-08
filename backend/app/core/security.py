@@ -10,7 +10,6 @@ from passlib.context import CryptContext
 
 from .settings import settings
 
-
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
 
