@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+DataSourceType = Literal["azure_blob", "enedis_mock"]
+SyncFrequency = Literal["manual", "daily", "weekly", "monthly"]
+ConnectionStatus = Literal["connected", "disconnected", "error"]
+AuthorizationStatus = Literal["pending", "active", "revoked", "expired"]
+EnedisSegment = Literal["C1", "C2", "C3", "C4", "C5", "P1", "P2", "P3", "P4"]
 
 
 class DataSourceFieldMapping(BaseModel):
@@ -35,18 +41,62 @@ class DataSourceFieldMapping(BaseModel):
         return stripped or None
 
 
+class EnedisUsagePointRequest(BaseModel):
+    """Enedis mock usage point linked to a tenant building."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prm: str = Field(pattern=r"^\d{14}$")
+    building_id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    authorization_status: AuthorizationStatus = "active"
+    meter_type: str = Field(default="Linky", min_length=1)
+    segment: EnedisSegment = "C5"
+    subscribed_power_kva: float = Field(default=36, ge=0)
+    address: str | None = None
+
+    @field_validator("prm", "building_id", "label", "meter_type", mode="before")
+    @classmethod
+    def strip_required_text(cls, value: Any) -> Any:
+        """Trim required Enedis text values."""
+        if not isinstance(value, str):
+            return value
+        return value.strip()
+
+    @field_validator("address", mode="before")
+    @classmethod
+    def strip_optional_text(cls, value: Any) -> Any:
+        """Trim optional Enedis text values."""
+        if value is None or not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        return stripped or None
+
+
+class EnedisUsagePointItem(EnedisUsagePointRequest):
+    """Stored Enedis mock usage point."""
+
+    id: str | None = None
+    tenant_id: str
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
 class DataSourceConfigRequest(BaseModel):
     """Payload used to create or update a tenant data source."""
 
     model_config = ConfigDict(extra="forbid")
 
     tenant_id: str | None = None
-    source_type: Literal["azure_blob"] = "azure_blob"
+    source_type: DataSourceType = "azure_blob"
     name: str = Field(default="Azure Blob Storage", min_length=1)
-    container_name: str = Field(min_length=1)
+    container_name: str | None = None
     blob_prefix: str | None = None
     default_sheet_name: str | None = None
     field_mapping: DataSourceFieldMapping
+    sync_frequency: SyncFrequency = "daily"
+    connection_status: ConnectionStatus = "connected"
+    usage_points: list[EnedisUsagePointRequest] = Field(default_factory=list)
 
     @field_validator("name", "container_name", mode="before")
     @classmethod
@@ -65,6 +115,13 @@ class DataSourceConfigRequest(BaseModel):
         stripped = value.strip()
         return stripped or None
 
+    @model_validator(mode="after")
+    def validate_source_specific_fields(self) -> "DataSourceConfigRequest":
+        """Require Azure container settings only for Azure Blob sources."""
+        if self.source_type == "azure_blob" and not self.container_name:
+            raise ValueError("container_name is required for Azure Blob sources")
+        return self
+
 
 class DataSourceConfigResponse(BaseModel):
     """Stored data source configuration for one tenant."""
@@ -73,12 +130,17 @@ class DataSourceConfigResponse(BaseModel):
 
     id: str | None = None
     tenant_id: str
-    source_type: Literal["azure_blob"] = "azure_blob"
+    source_type: DataSourceType = "azure_blob"
     name: str
-    container_name: str
+    container_name: str | None = None
     blob_prefix: str | None = None
     default_sheet_name: str | None = None
     field_mapping: DataSourceFieldMapping
+    sync_frequency: SyncFrequency = "daily"
+    connection_status: ConnectionStatus = "connected"
+    last_sync_at: str | None = None
+    next_sync_at: str | None = None
+    usage_points: list[EnedisUsagePointItem] = Field(default_factory=list)
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -134,3 +196,34 @@ class DataSourcePreviewResponse(BaseModel):
     rows: list[dict[str, Any]]
     validation_errors: list[DataSourceValidationError]
     is_valid: bool
+
+
+class EnedisSyncRequest(BaseModel):
+    """Request used to run an Enedis mock ingestion manually."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_id: str | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+
+    @field_validator("tenant_id", "start_date", "end_date", mode="before")
+    @classmethod
+    def strip_sync_text(cls, value: Any) -> Any:
+        """Trim optional sync text values."""
+        if value is None or not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        return stripped or None
+
+
+class EnedisSyncResponse(BaseModel):
+    """Result of an Enedis mock ingestion run."""
+
+    ingestion_run_id: str
+    tenant_id: str
+    status: Literal["completed", "failed"]
+    records_loaded: int
+    period_start: str
+    period_end: str
+    next_sync_at: str | None = None

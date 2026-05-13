@@ -11,6 +11,7 @@ from backend.app.auth.dependencies import get_data_repository
 from backend.app.core.mongo import (
     get_audit_logs_collection,
     get_email_outbox_collection,
+    get_energy_data_collection,
     reset_database_state,
     set_test_database,
 )
@@ -477,6 +478,42 @@ def build_data_source_payload(
     }
 
 
+def build_enedis_source_payload(
+    tenant_id: str | None,
+    prm: str = "12345678901234",
+    building_id: str = "enedis-campus-a",
+    status: str = "active",
+) -> dict:
+    return {
+        "tenant_id": tenant_id,
+        "source_type": "enedis_mock",
+        "name": "Enedis mock SGE",
+        "container_name": None,
+        "blob_prefix": None,
+        "default_sheet_name": None,
+        "sync_frequency": "daily",
+        "connection_status": "connected",
+        "field_mapping": {
+            "timestamp": "Date",
+            "energy_kwh": "Energie_periode_kWh",
+            "power_kw": "Puissance_moyenne_kW",
+            "site": "Batiment",
+        },
+        "usage_points": [
+            {
+                "prm": prm,
+                "building_id": building_id,
+                "label": "Campus Enedis A",
+                "authorization_status": status,
+                "meter_type": "Linky",
+                "segment": "C5",
+                "subscribed_power_kva": 36,
+                "address": "1 Rue Enedis",
+            }
+        ],
+    }
+
+
 def test_data_source_config_is_associated_with_tenant(
     client: TestClient,
 ) -> None:
@@ -638,6 +675,184 @@ def test_data_source_files_and_preview_validation(client: TestClient) -> None:
             "invalid_count": None,
         }
     ]
+
+
+def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "name": "Enedis Tenant",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-admin@example.com",
+            "admin_full_name": "Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("enedis-tenant"),
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["source_type"] == "enedis_mock"
+    assert saved.json()["usage_points"][0]["prm"] == "12345678901234"
+
+    sync = client.post(
+        "/api/v1/data-sources/enedis/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-01",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+    sync_payload = sync.json()
+    assert sync_payload["records_loaded"] > 0
+
+    energy_count = get_energy_data_collection().count_documents(
+        {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+    )
+    assert energy_count == sync_payload["records_loaded"]
+
+    second_sync = client.post(
+        "/api/v1/data-sources/enedis/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-01",
+        },
+    )
+    assert second_sync.status_code == 200, second_sync.text
+    assert second_sync.json()["records_loaded"] == 0
+    assert (
+        get_energy_data_collection().count_documents(
+            {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+        )
+        == energy_count
+    )
+
+    company_admin = login(client, "enedis-admin@example.com", "secret1")
+    company_admin_headers = auth_headers(company_admin["access_token"])
+
+    buildings = client.get("/api/v1/buildings", headers=company_admin_headers)
+    assert buildings.status_code == 200, buildings.text
+    assert buildings.json()["items"] == [
+        {"id": "enedis-campus-a", "label": "Campus Enedis A"}
+    ]
+
+    date_range = client.get(
+        "/api/v1/buildings/enedis-campus-a/range",
+        headers=company_admin_headers,
+    )
+    assert date_range.status_code == 200, date_range.text
+    assert date_range.json() == {"min_date": "2024-01-01", "max_date": "2024-01-01"}
+
+
+def test_enedis_sync_requires_active_authorization(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "pending-enedis",
+            "name": "Pending Enedis",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "pending-enedis-admin@example.com",
+            "admin_full_name": "Pending Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("pending-enedis", status="pending"),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/enedis/sync",
+        headers=admin_headers,
+        json={"tenant_id": "pending-enedis"},
+    )
+    assert sync.status_code == 400
+    assert (
+        sync.json()["detail"] == "At least one active Enedis authorization is required"
+    )
+
+
+def test_enedis_buildings_are_tenant_scoped(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    first_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-one",
+            "name": "Enedis One",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-one-admin@example.com",
+            "admin_full_name": "Enedis One Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert first_tenant.status_code == 201, first_tenant.text
+
+    second_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-two",
+            "name": "Enedis Two",
+            "allowed_building_ids": ["beta.xlsx"],
+            "admin_username": "enedis-two-admin@example.com",
+            "admin_full_name": "Enedis Two Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert second_tenant.status_code == 201, second_tenant.text
+
+    first_source = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-one",
+            prm="12345678901234",
+            building_id="enedis-one-building",
+        ),
+    )
+    assert first_source.status_code == 200, first_source.text
+
+    second_source = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-two",
+            prm="12345678901235",
+            building_id="enedis-two-building",
+        ),
+    )
+    assert second_source.status_code == 200, second_source.text
+
+    first_admin = login(client, "enedis-one-admin@example.com", "secret1")
+    first_headers = auth_headers(first_admin["access_token"])
+
+    buildings = client.get("/api/v1/buildings", headers=first_headers)
+    assert buildings.status_code == 200, buildings.text
+    assert [item["id"] for item in buildings.json()["items"]] == ["enedis-one-building"]
 
 
 def test_vkallpa_admin_and_company_admin_manage_users_by_scope(client: TestClient):
