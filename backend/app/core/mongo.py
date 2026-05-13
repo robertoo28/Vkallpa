@@ -15,7 +15,6 @@ from .constants import (
 from .security import ensure_password_hash
 from .settings import settings
 
-
 _client: MongoClient | None = None
 _database: Database | None = None
 _initialized = False
@@ -58,6 +57,26 @@ def get_data_sources_collection() -> Collection:
     return get_database()["data_sources"]
 
 
+def get_enedis_authorizations_collection() -> Collection:
+    """Return the Enedis mock authorization collection."""
+    return get_database()["enedis_authorizations"]
+
+
+def get_enedis_usage_points_collection() -> Collection:
+    """Return the Enedis mock usage point collection."""
+    return get_database()["enedis_usage_points"]
+
+
+def get_energy_data_collection() -> Collection:
+    """Return the normalized energy data collection."""
+    return get_database()["energy_data"]
+
+
+def get_ingestion_runs_collection() -> Collection:
+    """Return the ingestion run tracking collection."""
+    return get_database()["ingestion_runs"]
+
+
 def initialize_database() -> None:
     global _initialized
     if _initialized:
@@ -70,6 +89,10 @@ def initialize_database() -> None:
     email_outbox = db["email_outbox"]
     password_reset_tokens = db["password_reset_tokens"]
     data_sources = db["data_sources"]
+    enedis_authorizations = db["enedis_authorizations"]
+    enedis_usage_points = db["enedis_usage_points"]
+    energy_data = db["energy_data"]
+    ingestion_runs = db["ingestion_runs"]
 
     users.create_index(
         [("username", ASCENDING)],
@@ -122,6 +145,42 @@ def initialize_database() -> None:
         [("tenant_id", ASCENDING)],
         unique=True,
         name="data_sources_tenant_id_unique",
+    )
+    enedis_authorizations.create_index(
+        [("tenant_id", ASCENDING), ("prm", ASCENDING)],
+        unique=True,
+        name="enedis_authorizations_tenant_prm_unique",
+    )
+    enedis_usage_points.create_index(
+        [("tenant_id", ASCENDING), ("prm", ASCENDING)],
+        unique=True,
+        name="enedis_usage_points_tenant_prm_unique",
+    )
+    enedis_usage_points.create_index(
+        [("tenant_id", ASCENDING), ("building_id", ASCENDING)],
+        name="enedis_usage_points_tenant_building_idx",
+    )
+    energy_data.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("prm", ASCENDING),
+            ("timestamp", ASCENDING),
+            ("measure_type", ASCENDING),
+        ],
+        unique=True,
+        name="energy_data_tenant_prm_timestamp_measure_unique",
+    )
+    energy_data.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("building_id", ASCENDING),
+            ("timestamp", ASCENDING),
+        ],
+        name="energy_data_tenant_building_timestamp_idx",
+    )
+    ingestion_runs.create_index(
+        [("tenant_id", ASCENDING), ("created_at", ASCENDING)],
+        name="ingestion_runs_tenant_created_at_idx",
     )
 
     if users.count_documents({"deleted_at": None}) == 0:

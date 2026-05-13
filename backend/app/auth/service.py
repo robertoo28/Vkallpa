@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 import hashlib
 import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 from typing import Any
-import unicodedata
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -18,8 +18,8 @@ from ..core.constants import (
     COMPANY_ADMIN_MODULE_KEYS,
     COMPANY_STATUS_ACTIVE,
     COMPANY_STATUS_INACTIVE,
-    DEFAULT_TENANT_USER_QUOTA,
     DEFAULT_COMPANY_USER_MODULE_KEYS,
+    DEFAULT_TENANT_USER_QUOTA,
     ROLE_COMPANY_ADMIN,
     ROLE_VKALLPA_ADMIN,
     USER_STATUS_ACTIVE,
@@ -30,6 +30,7 @@ from ..core.mongo import (
     get_audit_logs_collection,
     get_companies_collection,
     get_email_outbox_collection,
+    get_enedis_usage_points_collection,
     get_password_reset_tokens_collection,
     get_users_collection,
     serialize_mongo_id,
@@ -475,6 +476,13 @@ def _validate_buildings_exist(
             for blob in repo.list_blobs()
             if blob.lower().endswith((".xlsx", ".xls"))
         }
+        available.update(
+            str(item["building_id"])
+            for item in get_enedis_usage_points_collection().find(
+                {},
+                {"building_id": 1},
+            )
+        )
     except AzureDataError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

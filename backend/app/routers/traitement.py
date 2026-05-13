@@ -7,7 +7,6 @@ from ..services.data_repository import AzureDataError
 from ..services.traitement_batiments import build_batiments
 from ..services.traitement_comparaison import build_comparaison_periode
 
-
 router = APIRouter()
 
 
@@ -38,7 +37,9 @@ def comparaison_periode(
         )
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
 
 @router.get("/traitement/batiments")
@@ -64,4 +65,6 @@ def batiments(
         )
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )

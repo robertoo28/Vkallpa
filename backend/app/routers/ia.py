@@ -7,7 +7,6 @@ from ..auth.dependencies import get_scoped_data_repository, require_module_acces
 from ..services.data_repository import AzureDataError
 from ..services.nilm import build_nilm
 
-
 router = APIRouter()
 
 
@@ -34,4 +33,6 @@ def nilm(
         )
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )

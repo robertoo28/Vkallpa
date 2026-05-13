@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 
 
@@ -18,6 +18,8 @@ def load_azure_config() -> dict:
         raise AzureConfigError("Missing 'azure' section in config.dev.json")
 
     if "connection_string" not in azure or "container_name" not in azure:
-        raise AzureConfigError("Azure config must include connection_string and container_name")
+        raise AzureConfigError(
+            "Azure config must include connection_string and container_name"
+        )
 
     return azure

@@ -19,6 +19,22 @@ const emptyConfig = {
   blob_prefix: '',
   default_sheet_name: 'Donnees_Detaillees',
   field_mapping: defaultMapping,
+  sync_frequency: 'daily',
+  connection_status: 'connected',
+  last_sync_at: null,
+  next_sync_at: null,
+  usage_points: [],
+}
+
+const emptyUsagePoint = {
+  prm: '12345678901234',
+  building_id: 'enedis-campus-a',
+  label: 'Campus Enedis A',
+  authorization_status: 'active',
+  meter_type: 'Linky',
+  segment: 'C5',
+  subscribed_power_kva: 36,
+  address: '',
 }
 
 const mappingFields = [
@@ -42,12 +58,29 @@ const normalizeConfig = (config) => ({
     ...defaultMapping,
     ...(config?.field_mapping || {}),
   },
+  usage_points: config?.usage_points?.length ? config.usage_points : [],
 })
 
 const cleanMapping = (mapping) =>
   Object.fromEntries(
     Object.entries(mapping).map(([key, value]) => [key, value || null]),
   )
+
+const cleanUsagePoint = (usagePoint) => ({
+  prm: usagePoint.prm,
+  building_id: usagePoint.building_id,
+  label: usagePoint.label,
+  authorization_status: usagePoint.authorization_status || 'active',
+  meter_type: usagePoint.meter_type || 'Linky',
+  segment: usagePoint.segment || 'C5',
+  subscribed_power_kva: Number(usagePoint.subscribed_power_kva || 0),
+  address: usagePoint.address || null,
+})
+
+const formatDateTime = (value) => {
+  if (!value) return 'Sin datos'
+  return new Date(value).toLocaleString()
+}
 
 const DataSourcesAdmin = () => {
   const { user } = useAuth()
@@ -113,12 +146,16 @@ const DataSourcesAdmin = () => {
       setPreview(null)
 
       try {
-        const [configResponse, filesResponse] = await Promise.all([
-          apiFetch(`/data-sources${tenantQuery(selectedTenant)}`),
-          apiFetch(`/data-sources/files${tenantQuery(selectedTenant)}`),
-        ])
-        const fileItems = filesResponse.items || []
-        setConfig(normalizeConfig(configResponse))
+        const configResponse = await apiFetch(`/data-sources${tenantQuery(selectedTenant)}`)
+        const normalizedConfig = normalizeConfig(configResponse)
+        let fileItems = []
+        if (normalizedConfig.source_type === 'azure_blob') {
+          const filesResponse = await apiFetch(
+            `/data-sources/files${tenantQuery(selectedTenant)}`,
+          )
+          fileItems = filesResponse.items || []
+        }
+        setConfig(normalizedConfig)
         setFiles(fileItems)
         setSelectedFile(fileItems[0]?.name || '')
       } catch {
@@ -135,6 +172,18 @@ const DataSourcesAdmin = () => {
     setConfig((current) => ({ ...current, [field]: value }))
   }
 
+  const handleSourceTypeChange = (value) => {
+    setConfig((current) => ({
+      ...current,
+      source_type: value,
+      name: value === 'enedis_mock' ? 'Enedis mock SGE' : 'Azure Blob Storage',
+      usage_points:
+        value === 'enedis_mock' && current.usage_points.length === 0
+          ? [emptyUsagePoint]
+          : current.usage_points,
+    }))
+  }
+
   const handleMappingChange = (field, value) => {
     setConfig((current) => ({
       ...current,
@@ -145,6 +194,48 @@ const DataSourcesAdmin = () => {
     }))
   }
 
+  const handleUsagePointChange = (index, field, value) => {
+    setConfig((current) => ({
+      ...current,
+      usage_points: current.usage_points.map((usagePoint, usagePointIndex) =>
+        usagePointIndex === index
+          ? { ...usagePoint, [field]: value }
+          : usagePoint,
+      ),
+    }))
+  }
+
+  const handleAddUsagePoint = () => {
+    setConfig((current) => ({
+      ...current,
+      usage_points: [
+        ...current.usage_points,
+        {
+          ...emptyUsagePoint,
+          prm: `${12345678901234 + current.usage_points.length}`,
+          building_id: `enedis-campus-${current.usage_points.length + 1}`,
+          label: `Campus Enedis ${current.usage_points.length + 1}`,
+        },
+      ],
+    }))
+  }
+
+  const handleRemoveUsagePoint = (index) => {
+    setConfig((current) => ({
+      ...current,
+      usage_points: current.usage_points.filter(
+        (_, usagePointIndex) => usagePointIndex !== index,
+      ),
+    }))
+  }
+
+  const buildConfigPayload = () => ({
+    ...config,
+    tenant_id: selectedTenant,
+    usage_points: config.usage_points.map(cleanUsagePoint),
+    field_mapping: cleanMapping(config.field_mapping),
+  })
+
   const handleSave = async (event) => {
     event.preventDefault()
     setSaving(true)
@@ -154,11 +245,7 @@ const DataSourcesAdmin = () => {
     try {
       const response = await apiFetch('/data-sources', {
         method: 'PUT',
-        body: JSON.stringify({
-          ...config,
-          tenant_id: selectedTenant,
-          field_mapping: cleanMapping(config.field_mapping),
-        }),
+        body: JSON.stringify(buildConfigPayload()),
       })
       setConfig(normalizeConfig(response))
       setNotice(`Fuente de datos guardada para ${selectedTenantName}.`)
@@ -197,6 +284,37 @@ const DataSourcesAdmin = () => {
     }
   }
 
+  const handleSync = async () => {
+    setPreviewing(true)
+    setError(null)
+    setNotice(null)
+
+    try {
+      const saved = await apiFetch('/data-sources', {
+        method: 'PUT',
+        body: JSON.stringify(buildConfigPayload()),
+      })
+      setConfig(normalizeConfig(saved))
+
+      const response = await apiFetch('/data-sources/enedis/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenant_id: selectedTenant,
+        }),
+      })
+      setConfig((current) => ({
+        ...current,
+        last_sync_at: new Date().toISOString(),
+        next_sync_at: response.next_sync_at,
+      }))
+      setNotice(`Sincronizacion Enedis completada: ${response.records_loaded} registros.`)
+    } catch {
+      setError('No se pudo sincronizar Enedis.')
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
   if (loading) {
     return <div className="panel">Cargando...</div>
   }
@@ -210,7 +328,11 @@ const DataSourcesAdmin = () => {
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h3>Fuente Azure Blob Storage</h3>
+              <h3>
+                {config.source_type === 'enedis_mock'
+                  ? 'Fuente Enedis mock'
+                  : 'Fuente Azure Blob Storage'}
+              </h3>
               <p className="panel-subtitle">{selectedTenantName}</p>
             </div>
 
@@ -233,6 +355,16 @@ const DataSourcesAdmin = () => {
 
           <form className="admin-form" onSubmit={handleSave}>
             <div>
+              <label>Tipo de fuente</label>
+              <select
+                value={config.source_type}
+                onChange={(event) => handleSourceTypeChange(event.target.value)}
+              >
+                <option value="azure_blob">Azure Blob Storage</option>
+                <option value="enedis_mock">Enedis mock SGE</option>
+              </select>
+            </div>
+            <div>
               <label>Nombre</label>
               <input
                 required
@@ -240,36 +372,73 @@ const DataSourcesAdmin = () => {
                 onChange={(event) => handleConfigChange('name', event.target.value)}
               />
             </div>
-            <div>
-              <label>Contenedor</label>
-              <input
-                required
-                value={config.container_name}
-                onChange={(event) =>
-                  handleConfigChange('container_name', event.target.value)
-                }
-              />
-            </div>
-            <div>
-              <label>Prefijo blob</label>
-              <input
-                value={config.blob_prefix || ''}
-                onChange={(event) =>
-                  handleConfigChange('blob_prefix', event.target.value)
-                }
-                placeholder="opcional"
-              />
-            </div>
-            <div>
-              <label>Hoja Excel</label>
-              <input
-                value={config.default_sheet_name || ''}
-                onChange={(event) =>
-                  handleConfigChange('default_sheet_name', event.target.value)
-                }
-                placeholder="opcional"
-              />
-            </div>
+
+            {config.source_type === 'azure_blob' && (
+              <>
+                <div>
+                  <label>Contenedor</label>
+                  <input
+                    required
+                    value={config.container_name || ''}
+                    onChange={(event) =>
+                      handleConfigChange('container_name', event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Prefijo blob</label>
+                  <input
+                    value={config.blob_prefix || ''}
+                    onChange={(event) =>
+                      handleConfigChange('blob_prefix', event.target.value)
+                    }
+                    placeholder="opcional"
+                  />
+                </div>
+                <div>
+                  <label>Hoja Excel</label>
+                  <input
+                    value={config.default_sheet_name || ''}
+                    onChange={(event) =>
+                      handleConfigChange('default_sheet_name', event.target.value)
+                    }
+                    placeholder="opcional"
+                  />
+                </div>
+              </>
+            )}
+
+            {config.source_type === 'enedis_mock' && (
+              <>
+                <div>
+                  <label>Frecuencia SGE</label>
+                  <select
+                    value={config.sync_frequency}
+                    onChange={(event) =>
+                      handleConfigChange('sync_frequency', event.target.value)
+                    }
+                  >
+                    <option value="daily">Diaria</option>
+                    <option value="weekly">Semanal</option>
+                    <option value="monthly">Mensual</option>
+                    <option value="manual">Manual</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Estado conexion</label>
+                  <select
+                    value={config.connection_status}
+                    onChange={(event) =>
+                      handleConfigChange('connection_status', event.target.value)
+                    }
+                  >
+                    <option value="connected">Conectada</option>
+                    <option value="disconnected">Desconectada</option>
+                    <option value="error">Error</option>
+                  </select>
+                </div>
+              </>
+            )}
 
             <div className="form-actions admin-form-full">
               <button
@@ -283,82 +452,231 @@ const DataSourcesAdmin = () => {
           </form>
         </section>
 
+        {config.source_type === 'azure_blob' ? (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h3>Archivos disponibles</h3>
+                <p className="panel-subtitle">{files.length} archivos CSV/XLSX</p>
+              </div>
+              <button
+                className="btn-secondary"
+                disabled={!selectedFile || previewing}
+                onClick={handlePreview}
+                type="button"
+              >
+                {previewing ? 'Validando...' : 'Previsualizar'}
+              </button>
+            </div>
+
+            <div className="source-file-list">
+              {files.map((file) => (
+                <button
+                  key={file.name}
+                  className={
+                    file.name === selectedFile ? 'file-button active' : 'file-button'
+                  }
+                  onClick={() => setSelectedFile(file.name)}
+                  type="button"
+                >
+                  <span>{file.name}</span>
+                  <strong>{file.format.toUpperCase()}</strong>
+                </button>
+              ))}
+            </div>
+
+            {selectedFile && (
+              <div className="preview-meta">
+                <span>{selectedFile}</span>
+                <span className="status-pill active">
+                  {selectedFileFormat.toUpperCase()}
+                </span>
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h3>Sincronizacion Enedis</h3>
+                <p className="panel-subtitle">Curva de carga 30 minutos</p>
+              </div>
+              <button
+                className="btn-secondary"
+                disabled={previewing || saving || !config.usage_points.length}
+                onClick={handleSync}
+                type="button"
+              >
+                {previewing ? 'Sincronizando...' : 'Sincronizar'}
+              </button>
+            </div>
+            <div className="source-status-grid">
+              <div>
+                <span>Ultima carga</span>
+                <strong>{formatDateTime(config.last_sync_at)}</strong>
+              </div>
+              <div>
+                <span>Proxima carga</span>
+                <strong>{formatDateTime(config.next_sync_at)}</strong>
+              </div>
+              <div>
+                <span>PRM activos</span>
+                <strong>{config.usage_points.length}</strong>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+
+      {config.source_type === 'enedis_mock' && (
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h3>Archivos disponibles</h3>
-              <p className="panel-subtitle">{files.length} archivos CSV/XLSX</p>
+              <h3>PRM y edificios Enedis</h3>
+              <p className="panel-subtitle">Puntos de medida autorizados</p>
             </div>
             <button
               className="btn-secondary"
-              disabled={!selectedFile || previewing}
-              onClick={handlePreview}
+              onClick={handleAddUsagePoint}
               type="button"
             >
-              {previewing ? 'Validando...' : 'Previsualizar'}
+              Agregar PRM
             </button>
           </div>
 
-          <div className="source-file-list">
-            {files.map((file) => (
-              <button
-                key={file.name}
-                className={
-                  file.name === selectedFile ? 'file-button active' : 'file-button'
-                }
-                onClick={() => setSelectedFile(file.name)}
-                type="button"
-              >
-                <span>{file.name}</span>
-                <strong>{file.format.toUpperCase()}</strong>
-              </button>
+          <div className="enedis-point-list">
+            {config.usage_points.map((usagePoint, index) => (
+              <div className="enedis-point-row" key={`${usagePoint.prm}-${index}`}>
+                <div>
+                  <label>PRM</label>
+                  <input
+                    required
+                    pattern="[0-9]{14}"
+                    value={usagePoint.prm}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'prm', event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Edificio</label>
+                  <input
+                    required
+                    value={usagePoint.building_id}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'building_id', event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Etiqueta</label>
+                  <input
+                    required
+                    value={usagePoint.label}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'label', event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Consentimiento</label>
+                  <select
+                    value={usagePoint.authorization_status}
+                    onChange={(event) =>
+                      handleUsagePointChange(
+                        index,
+                        'authorization_status',
+                        event.target.value,
+                      )
+                    }
+                  >
+                    <option value="active">Activo</option>
+                    <option value="pending">Pendiente</option>
+                    <option value="revoked">Revocado</option>
+                    <option value="expired">Expirado</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Segmento</label>
+                  <select
+                    value={usagePoint.segment}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'segment', event.target.value)
+                    }
+                  >
+                    {['C1', 'C2', 'C3', 'C4', 'C5', 'P1', 'P2', 'P3', 'P4'].map(
+                      (segment) => (
+                        <option key={segment} value={segment}>
+                          {segment}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label>Potencia kVA</label>
+                  <input
+                    min="0"
+                    step="1"
+                    type="number"
+                    value={usagePoint.subscribed_power_kva}
+                    onChange={(event) =>
+                      handleUsagePointChange(
+                        index,
+                        'subscribed_power_kva',
+                        event.target.value,
+                      )
+                    }
+                  />
+                </div>
+                <button
+                  className="btn-danger small"
+                  onClick={() => handleRemoveUsagePoint(index)}
+                  type="button"
+                >
+                  Quitar
+                </button>
+              </div>
             ))}
           </div>
-
-          {selectedFile && (
-            <div className="preview-meta">
-              <span>{selectedFile}</span>
-              <span className="status-pill active">
-                {selectedFileFormat.toUpperCase()}
-              </span>
-            </div>
-          )}
         </section>
-      </div>
+      )}
 
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <h3>Mapeo de campos</h3>
-            <p className="panel-subtitle">CSV y Excel</p>
-          </div>
-        </div>
-
-        <datalist id="preview-columns">
-          {(preview?.columns || []).map((column) => (
-            <option key={column} value={column} />
-          ))}
-        </datalist>
-
-        <div className="mapping-grid">
-          {mappingFields.map((field) => (
-            <div key={field.key}>
-              <label>
-                {field.label}
-                {field.required ? ' *' : ''}
-              </label>
-              <input
-                list="preview-columns"
-                required={Boolean(field.required)}
-                value={config.field_mapping[field.key] || ''}
-                onChange={(event) =>
-                  handleMappingChange(field.key, event.target.value)
-                }
-              />
+      {config.source_type === 'azure_blob' && (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h3>Mapeo de campos</h3>
+              <p className="panel-subtitle">CSV y Excel</p>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+
+          <datalist id="preview-columns">
+            {(preview?.columns || []).map((column) => (
+              <option key={column} value={column} />
+            ))}
+          </datalist>
+
+          <div className="mapping-grid">
+            {mappingFields.map((field) => (
+              <div key={field.key}>
+                <label>
+                  {field.label}
+                  {field.required ? ' *' : ''}
+                </label>
+                <input
+                  list="preview-columns"
+                  required={Boolean(field.required)}
+                  value={config.field_mapping[field.key] || ''}
+                  onChange={(event) =>
+                    handleMappingChange(field.key, event.target.value)
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {preview && (
         <section className="panel">

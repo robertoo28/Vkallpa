@@ -32,7 +32,6 @@ from ..auth.service import (
 from ..core.constants import TENANT_SETTINGS_MODULE_KEY
 from ..services.data_repository import DataRepository
 
-
 router = APIRouter(prefix="/admin", tags=["admin"])
 tenants_router = APIRouter(prefix="/tenants", tags=["tenants"])
 users_router = APIRouter(prefix="/users", tags=["users"])

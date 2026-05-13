@@ -14,14 +14,16 @@ from .schemas import (
     DataSourceFilesResponse,
     DataSourcePreviewRequest,
     DataSourcePreviewResponse,
+    EnedisSyncRequest,
+    EnedisSyncResponse,
 )
 from .service import (
     get_data_source_config,
     list_data_source_files,
     preview_data_source_file,
+    run_enedis_sync,
     save_data_source_config,
 )
-
 
 router = APIRouter(
     prefix="/data-sources",
@@ -73,4 +75,20 @@ def post_data_source_preview(
     """Preview a CSV or XLSX file and return non-blocking validation errors."""
     return DataSourcePreviewResponse.model_validate(
         preview_data_source_file(current_user, payload, repo)
+    )
+
+
+@router.post("/enedis/sync", response_model=EnedisSyncResponse)
+def post_enedis_sync(
+    payload: EnedisSyncRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+) -> EnedisSyncResponse:
+    """Run a manual Enedis mock synchronization for the selected tenant."""
+    return EnedisSyncResponse.model_validate(
+        run_enedis_sync(
+            current_user,
+            payload.tenant_id,
+            payload.start_date,
+            payload.end_date,
+        )
     )

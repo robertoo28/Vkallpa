@@ -6,7 +6,6 @@ from ..auth.dependencies import get_scoped_data_repository, require_module_acces
 from ..services.accueil import build_accueil_summary
 from ..services.data_repository import AzureDataError
 
-
 router = APIRouter()
 
 
@@ -19,4 +18,6 @@ def accueil_summary(
         return build_accueil_summary(repo)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )

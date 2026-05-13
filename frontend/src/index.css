@@ -731,6 +731,53 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.source-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.source-status-grid div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.source-status-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.source-status-grid strong {
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+
+.enedis-point-list {
+  display: grid;
+  gap: 12px;
+}
+
+.enedis-point-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid #e0e5e6;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.enedis-point-row label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
 .mapping-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
