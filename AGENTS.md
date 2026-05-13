@@ -144,8 +144,32 @@ This document contains critical information about working with this codebase. Fo
 
 
 
-## Jira Features
-1. Always read the JIRA.MD to do changes on the Jira kanban.
+## Tasks 
+1. For each task, you should Assign first to Roberto Alvarado, that includes, the epic and all the subtask. 
+2. When you finish a feature, you must leave the task in revision. 
+3. For each user story, you should create a github branch.
+4. In the epic, you must leave a comment with the PR. 
+
+
+## Feature bracnhes
+
+1. For each user story, you must create a feature branch, the name should be the same as the Epic name, and the user story name. 
+2. When you finish all the development of the feature, you must do a PR to Main branch.
+3. The name of the branch need to start with feature/  dont use codex in the name of the branch. 
+4. Always commit your changes, to accept that a feature is finished, you must have the PR with the indications previusly mentioned. 
+
+
+# Reviewer
+Always put me as the reviewer of the PullRequest 
+# Summary
+## Test plan
+
+# Checks
+ I've added new tests (if relevant)
+ I've added/updated the relevant documentation
+ I've run make lint and make format
+ I've made sure tests pass
+
 
 ## Test
 Always do manual test, verify that all functionalities work as intendeed. 

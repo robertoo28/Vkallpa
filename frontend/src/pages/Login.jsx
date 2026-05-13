@@ -16,6 +16,7 @@ const Login = () => {
   const [password, setPassword] = useState('admin')
   const [resetToken, setResetToken] = useState(initialResetToken)
   const [resetPassword, setResetPassword] = useState('')
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('')
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -63,14 +64,26 @@ const Login = () => {
 
   const handleConfirmReset = async (event) => {
     event.preventDefault()
-    setLoading(true)
     resetFeedback()
+
+    if (!resetToken) {
+      setError('El enlace de recuperacion no es valido.')
+      return
+    }
+
+    if (resetPassword !== resetPasswordConfirm) {
+      setError('Las contrasenas no coinciden.')
+      return
+    }
+
+    setLoading(true)
 
     try {
       await confirmPasswordReset(resetToken, resetPassword)
       setMode('login')
       setPassword('')
       setResetPassword('')
+      setResetPasswordConfirm('')
       setResetToken('')
       setSearchParams({})
       setNotice('Contrasena actualizada correctamente.')
@@ -155,21 +168,24 @@ const Login = () => {
         {mode === 'reset' && (
           <form onSubmit={handleConfirmReset} className="login-form">
             <label>
-              Token
-              <input
-                value={resetToken}
-                onChange={(e) => setResetToken(e.target.value)}
-                autoComplete="one-time-code"
-                required
-              />
-            </label>
-            <label>
               Nueva contrasena
               <input
                 type="password"
                 value={resetPassword}
                 onChange={(e) => setResetPassword(e.target.value)}
                 autoComplete="new-password"
+                minLength={4}
+                required
+              />
+            </label>
+            <label>
+              Confirmar contrasena
+              <input
+                type="password"
+                value={resetPasswordConfirm}
+                onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                autoComplete="new-password"
+                minLength={4}
                 required
               />
             </label>
