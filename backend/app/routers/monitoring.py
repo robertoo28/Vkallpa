@@ -12,7 +12,6 @@ from ..services.monitoring import (
 )
 from ..services.monitoring_comparaison import build_comparaison_puissance
 
-
 router = APIRouter()
 
 
@@ -39,7 +38,9 @@ def monitoring_graphs(
         )
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
 
 @router.get("/monitoring/heatmap")
@@ -54,7 +55,9 @@ def monitoring_heatmap(
         return build_monitoring_heatmap(repo, building, start_date, end_date)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
 
 @router.get("/monitoring/calendar")
@@ -69,7 +72,9 @@ def monitoring_calendar(
         return build_monitoring_calendar(repo, building, start_date, end_date)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
 
 @router.get("/monitoring/boxplots")
@@ -84,7 +89,9 @@ def monitoring_boxplots(
         return build_monitoring_boxplots(repo, building, start_date, end_date)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
 
 @router.get("/monitoring/comparaison-puissance")
@@ -104,4 +111,6 @@ def comparaison_puissance(
         )
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Dict, List
 import unicodedata
+from typing import Dict, List
 
 import pandas as pd
 
-from .data_repository import DataRepository, AzureDataError
+from .data_repository import AzureDataError, DataRepository
 
 
 def _normalize(text: str) -> str:
@@ -85,7 +85,9 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
 
-        annual_consumption = float(pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum())
+        annual_consumption = float(
+            pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum()
+        )
         file_data[blob] = annual_consumption
 
     if not file_data:
@@ -99,7 +101,9 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
         }
 
     parent_mapping = _build_parent_mapping()
-    parent_mapping_norm = {_normalize(k): _normalize(v) for k, v in parent_mapping.items()}
+    parent_mapping_norm = {
+        _normalize(k): _normalize(v) for k, v in parent_mapping.items()
+    }
     norm_to_actual = {_normalize(name): name for name in file_data.keys()}
 
     parents: Dict[str, Dict[str, object]] = {}
@@ -130,8 +134,12 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
                     "children": [],
                 }
 
-    sorted_parents = sorted(parents.items(), key=lambda x: x[1]["consumption"], reverse=True)
-    total_annual = float(sum(parent_info["consumption"] for _, parent_info in sorted_parents))
+    sorted_parents = sorted(
+        parents.items(), key=lambda x: x[1]["consumption"], reverse=True
+    )
+    total_annual = float(
+        sum(parent_info["consumption"] for _, parent_info in sorted_parents)
+    )
 
     ranking: List[Dict[str, object]] = []
     table: List[Dict[str, object]] = []

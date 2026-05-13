@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 from typing import Dict
-from datetime import datetime
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
+from .data_repository import AzureDataError, DataRepository
 
 EURO_PER_KWH = 0.17
 
@@ -45,14 +43,24 @@ def _calculate_metrics(
 
     avg_daily_a = float(period_a.resample("D").sum()[metric_column].mean())
     avg_daily_b = float(period_b.resample("D").sum()[metric_column].mean())
-    avg_evolution_pct = ((avg_daily_b - avg_daily_a) / avg_daily_a * 100) if avg_daily_a > 0 else 0.0
+    avg_evolution_pct = (
+        ((avg_daily_b - avg_daily_a) / avg_daily_a * 100) if avg_daily_a > 0 else 0.0
+    )
 
     max_a = float(period_a[metric_column].max())
     max_b = float(period_b[metric_column].max())
     max_evolution_pct = ((max_b - max_a) / max_a * 100) if max_a > 0 else 0.0
 
-    cv_a = (period_a[metric_column].std() / period_a[metric_column].mean() * 100) if period_a[metric_column].mean() > 0 else 0.0
-    cv_b = (period_b[metric_column].std() / period_b[metric_column].mean() * 100) if period_b[metric_column].mean() > 0 else 0.0
+    cv_a = (
+        (period_a[metric_column].std() / period_a[metric_column].mean() * 100)
+        if period_a[metric_column].mean() > 0
+        else 0.0
+    )
+    cv_b = (
+        (period_b[metric_column].std() / period_b[metric_column].mean() * 100)
+        if period_b[metric_column].mean() > 0
+        else 0.0
+    )
 
     euro_variation = None
     euro_variation_daily = None
@@ -69,7 +77,10 @@ def _calculate_metrics(
         "max_consumption": [max_a, max_b],
         "max_evolution_pct": max_evolution_pct,
         "coefficient_variation": [cv_a, cv_b],
-        "nb_days": [int(len(period_a.resample("D").sum())), int(len(period_b.resample("D").sum()))],
+        "nb_days": [
+            int(len(period_a.resample("D").sum())),
+            int(len(period_b.resample("D").sum())),
+        ],
         "euro_variation": euro_variation,
         "euro_variation_daily": euro_variation_daily,
     }
@@ -88,8 +99,8 @@ def build_comparaison_periode(
 ) -> Dict[str, object]:
     df = _load_data(repo, blob_name)
 
-    period_a = df.loc[str(start_a):str(end_a)]
-    period_b = df.loc[str(start_b):str(end_b)]
+    period_a = df.loc[str(start_a) : str(end_a)]
+    period_b = df.loc[str(start_b) : str(end_b)]
 
     if exclude_weekends:
         period_a = period_a[period_a.index.dayofweek < 5]
@@ -105,8 +116,12 @@ def build_comparaison_periode(
             "exclude_weekends": exclude_weekends,
         }
 
-    metric_column = "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
-    metrics = _calculate_metrics(period_a, period_b, "Periode A", "Periode B", metric_column)
+    metric_column = (
+        "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
+    )
+    metrics = _calculate_metrics(
+        period_a, period_b, "Periode A", "Periode B", metric_column
+    )
 
     return {
         "metric": metric,

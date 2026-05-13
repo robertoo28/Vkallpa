@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 import hashlib
 import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 from typing import Any
-import unicodedata
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -18,8 +18,8 @@ from ..core.constants import (
     COMPANY_ADMIN_MODULE_KEYS,
     COMPANY_STATUS_ACTIVE,
     COMPANY_STATUS_INACTIVE,
-    DEFAULT_TENANT_USER_QUOTA,
     DEFAULT_COMPANY_USER_MODULE_KEYS,
+    DEFAULT_TENANT_USER_QUOTA,
     ROLE_COMPANY_ADMIN,
     ROLE_VKALLPA_ADMIN,
     USER_STATUS_ACTIVE,

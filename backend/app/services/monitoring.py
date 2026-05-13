@@ -1,29 +1,56 @@
 from __future__ import annotations
 
-from typing import List, Dict
+from typing import Dict, List
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
+from .data_repository import AzureDataError, DataRepository
 
 VACANCES = [
-    ("20/12/2020", "3/1/2021"), ("21/2/2021", "28/2/2021"), ("5/4/2021", "5/4/2021"),
-    ("25/4/2021", "2/5/2021"), ("13/5/2021", "16/5/2021"), ("24/5/2021", "24/5/2021"),
-    ("17/7/2021", "22/8/2021"), ("1/11/2021", "1/11/2021"), ("11/11/2021", "11/11/2021"),
-    ("18/12/2021", "3/1/2022"), ("26/2/2022", "6/3/2022"), ("18/4/2022", "18/4/2022"),
-    ("23/4/2022", "8/5/2022"), ("26/5/2022", "29/5/2022"), ("23/7/2022", "21/8/2022"),
-    ("29/10/2022", "6/11/2022"), ("1/11/2022", "1/11/2022"), ("11/11/2022", "11/11/2022"),
-    ("17/12/2022", "2/1/2023"), ("25/2/2023", "6/3/2023"), ("10/4/2023", "10/4/2023"),
-    ("24/4/2023", "7/5/2023"), ("1/5/2023", "1/5/2023"), ("8/5/2023", "8/5/2023"),
-    ("18/5/2023", "18/5/2023"), ("23/7/2023", "19/8/2023"), ("28/10/2023", "5/11/2023"),
-    ("1/11/2023", "1/11/2023"), ("23/12/2023", "8/1/2024"), ("17/2/2024", "26/2/2024"),
-    ("1/4/2022", "1/4/2022"), ("6/4/2024", "22/4/2024"), ("1/5/2024", "1/5/2024"),
-    ("8/5/2024", "13/5/2024"), ("20/7/2024", "18/8/2024"), ("26/10/2024", "3/11/2024"),
-    ("1/11/2024", "1/11/2024"), ("11/11/2024", "11/11/2024"), ("21/12/2024", "5/1/2025"),
-    ("22/2/2025", "3/3/2025"), ("12/4/2025", "28/4/2025"), ("28/5/2025", "2/6/2025"),
+    ("20/12/2020", "3/1/2021"),
+    ("21/2/2021", "28/2/2021"),
+    ("5/4/2021", "5/4/2021"),
+    ("25/4/2021", "2/5/2021"),
+    ("13/5/2021", "16/5/2021"),
+    ("24/5/2021", "24/5/2021"),
+    ("17/7/2021", "22/8/2021"),
+    ("1/11/2021", "1/11/2021"),
+    ("11/11/2021", "11/11/2021"),
+    ("18/12/2021", "3/1/2022"),
+    ("26/2/2022", "6/3/2022"),
+    ("18/4/2022", "18/4/2022"),
+    ("23/4/2022", "8/5/2022"),
+    ("26/5/2022", "29/5/2022"),
+    ("23/7/2022", "21/8/2022"),
+    ("29/10/2022", "6/11/2022"),
+    ("1/11/2022", "1/11/2022"),
+    ("11/11/2022", "11/11/2022"),
+    ("17/12/2022", "2/1/2023"),
+    ("25/2/2023", "6/3/2023"),
+    ("10/4/2023", "10/4/2023"),
+    ("24/4/2023", "7/5/2023"),
+    ("1/5/2023", "1/5/2023"),
+    ("8/5/2023", "8/5/2023"),
+    ("18/5/2023", "18/5/2023"),
+    ("23/7/2023", "19/8/2023"),
+    ("28/10/2023", "5/11/2023"),
+    ("1/11/2023", "1/11/2023"),
+    ("23/12/2023", "8/1/2024"),
+    ("17/2/2024", "26/2/2024"),
+    ("1/4/2022", "1/4/2022"),
+    ("6/4/2024", "22/4/2024"),
+    ("1/5/2024", "1/5/2024"),
+    ("8/5/2024", "13/5/2024"),
+    ("20/7/2024", "18/8/2024"),
+    ("26/10/2024", "3/11/2024"),
+    ("1/11/2024", "1/11/2024"),
+    ("11/11/2024", "11/11/2024"),
+    ("21/12/2024", "5/1/2025"),
+    ("22/2/2025", "3/3/2025"),
+    ("12/4/2025", "28/4/2025"),
+    ("28/5/2025", "2/6/2025"),
 ]
 
 
@@ -46,7 +73,9 @@ def _prepare_vacances_df() -> pd.DataFrame:
     return vacances_df
 
 
-def _vacances_in_range(filtered_df: pd.DataFrame, start_date: str, end_date: str) -> List[Dict[str, str]]:
+def _vacances_in_range(
+    filtered_df: pd.DataFrame, start_date: str, end_date: str
+) -> List[Dict[str, str]]:
     if filtered_df.empty:
         return []
     vacances_df = _prepare_vacances_df()
@@ -59,7 +88,9 @@ def _vacances_in_range(filtered_df: pd.DataFrame, start_date: str, end_date: str
 
     intervals: List[Dict[str, str]] = []
     for _, row in vacances_filtrees.iterrows():
-        vac_mask = (filtered_df.index >= row["start"]) & (filtered_df.index <= row["end"])
+        vac_mask = (filtered_df.index >= row["start"]) & (
+            filtered_df.index <= row["end"]
+        )
         if filtered_df[vac_mask].shape[0] > 0:
             intervals.append(
                 {
@@ -93,7 +124,7 @@ def build_monitoring_graphs(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_df = df.loc[str(start_date):str(end_date)]
+    filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
         return {
             "series": [],
@@ -139,7 +170,9 @@ def build_monitoring_graphs(
         if pd.notna(val)
     ]
 
-    vacances = _vacances_in_range(filtered_df, start_date, end_date) if show_vacances else []
+    vacances = (
+        _vacances_in_range(filtered_df, start_date, end_date) if show_vacances else []
+    )
 
     return {
         "series": series,
@@ -171,7 +204,7 @@ def build_monitoring_heatmap(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_df = df.loc[str(start_date):str(end_date)]
+    filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
         return {
             "days": [],
@@ -195,9 +228,19 @@ def build_monitoring_heatmap(
         "Saturday": "Samedi",
         "Sunday": "Dimanche",
     }
-    heatmap_df["Jour"] = heatmap_df["Jour"].map(english_to_french).fillna(heatmap_df["Jour"])
+    heatmap_df["Jour"] = (
+        heatmap_df["Jour"].map(english_to_french).fillna(heatmap_df["Jour"])
+    )
 
-    days_order = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+    days_order = [
+        "Lundi",
+        "Mardi",
+        "Mercredi",
+        "Jeudi",
+        "Vendredi",
+        "Samedi",
+        "Dimanche",
+    ]
     hours_order = list(range(24))
 
     pivot_table = (
@@ -245,7 +288,7 @@ def build_monitoring_calendar(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_df = df.loc[str(start_date):str(end_date)]
+    filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
         return {
             "daily": [],
@@ -297,7 +340,7 @@ def build_monitoring_boxplots(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_df = df.loc[str(start_date):str(end_date)]
+    filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
         return {
             "days_order": [],
@@ -307,10 +350,20 @@ def build_monitoring_boxplots(
             "end_date": end_date,
         }
 
-    days_order = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+    days_order = [
+        "Lundi",
+        "Mardi",
+        "Mercredi",
+        "Jeudi",
+        "Vendredi",
+        "Samedi",
+        "Dimanche",
+    ]
 
     daily_consumption_df = filtered_df.resample("D").sum()
-    daily_consumption_df = daily_consumption_df[daily_consumption_df["Energie_periode_kWh"] > 0]
+    daily_consumption_df = daily_consumption_df[
+        daily_consumption_df["Energie_periode_kWh"] > 0
+    ]
 
     english_to_french = {
         "Monday": "Lundi",
@@ -323,7 +376,9 @@ def build_monitoring_boxplots(
     }
 
     daily_consumption_df["Jour_Semaine_EN"] = daily_consumption_df.index.day_name()
-    daily_consumption_df["JourSemaine"] = daily_consumption_df["Jour_Semaine_EN"].map(english_to_french)
+    daily_consumption_df["JourSemaine"] = daily_consumption_df["Jour_Semaine_EN"].map(
+        english_to_french
+    )
     daily_consumption_df.drop(columns=["Jour_Semaine_EN"], inplace=True)
 
     cleaned_data = []
@@ -353,12 +408,24 @@ def build_monitoring_boxplots(
 
     stats = {
         day: {
-            "count": int(stats_summary.loc[day, "count"]) if day in stats_summary.index else 0,
-            "mean": float(stats_summary.loc[day, "mean"]) if day in stats_summary.index else 0.0,
-            "median": float(stats_summary.loc[day, "median"]) if day in stats_summary.index else 0.0,
-            "std": float(stats_summary.loc[day, "std"]) if day in stats_summary.index else 0.0,
-            "min": float(stats_summary.loc[day, "min"]) if day in stats_summary.index else 0.0,
-            "max": float(stats_summary.loc[day, "max"]) if day in stats_summary.index else 0.0,
+            "count": int(stats_summary.loc[day, "count"])
+            if day in stats_summary.index
+            else 0,
+            "mean": float(stats_summary.loc[day, "mean"])
+            if day in stats_summary.index
+            else 0.0,
+            "median": float(stats_summary.loc[day, "median"])
+            if day in stats_summary.index
+            else 0.0,
+            "std": float(stats_summary.loc[day, "std"])
+            if day in stats_summary.index
+            else 0.0,
+            "min": float(stats_summary.loc[day, "min"])
+            if day in stats_summary.index
+            else 0.0,
+            "max": float(stats_summary.loc[day, "max"])
+            if day in stats_summary.index
+            else 0.0,
         }
         for day in days_order
     }

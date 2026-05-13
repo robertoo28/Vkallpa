@@ -6,7 +6,6 @@ from ..auth.dependencies import get_scoped_data_repository, require_module_acces
 from ..services.dashboard_multi import build_dashboard_multi_summary
 from ..services.data_repository import AzureDataError
 
-
 router = APIRouter()
 
 
@@ -19,4 +18,6 @@ def dashboard_multi_summary(
         return build_dashboard_multi_summary(repo)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )

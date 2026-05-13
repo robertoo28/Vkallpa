@@ -1,5 +1,5 @@
-from datetime import datetime, timedelta, timezone
 import io
+from datetime import datetime, timedelta, timezone
 
 import mongomock
 import pandas as pd

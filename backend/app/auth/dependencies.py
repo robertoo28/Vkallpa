@@ -14,7 +14,6 @@ from ..services.data_repository import DataRepository, ScopedDataRepository, get
 from ..services.enedis_mock import EnedisMongoRepository, tenant_uses_enedis
 from .service import CurrentUserContext, get_current_user_context
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 

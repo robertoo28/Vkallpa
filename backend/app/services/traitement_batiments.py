@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
 import unicodedata
+from typing import Dict, List
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
-
+from .data_repository import AzureDataError, DataRepository
 
 SUPERFICIES = {
     "B11_hors salle spectacle": 2500,
@@ -96,7 +95,7 @@ def build_batiments(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_dfs = {b: df.loc[str(start_date):str(end_date)] for b, df in dfs.items()}
+    filtered_dfs = {b: df.loc[str(start_date) : str(end_date)] for b, df in dfs.items()}
 
     resample_map = {
         "Heure": "H",
@@ -111,7 +110,9 @@ def build_batiments(
         aggregation = "Jour"
 
     metric = metric.capitalize()
-    metric_col = "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
+    metric_col = (
+        "Energie_periode_kWh" if metric == "Energie" else "Puissance_moyenne_kW"
+    )
     ylabel = "kWh" if metric == "Energie" else "kW"
 
     series = []

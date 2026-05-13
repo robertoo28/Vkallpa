@@ -7,8 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .admin.routes import router as admin_router
-from .admin.routes import tenants_router
-from .admin.routes import users_router
+from .admin.routes import tenants_router, users_router
 from .auth.dependencies import get_current_user
 from .auth.routes import router as auth_router
 from .core.mongo import close_database, initialize_database

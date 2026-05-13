@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 _root_env = Path(__file__).resolve().parents[3] / ".env"
 _backend_env = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(_root_env)

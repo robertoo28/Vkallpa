@@ -1,14 +1,14 @@
-from typing import List, Tuple
 import io
 import logging
 import threading
 import time
+from typing import List, Tuple
 
 import pandas as pd
 from cachetools import TTLCache
 
-from ..core.cache import make_ttl_cache
 from ..core.azure import AzureBlobClient
+from ..core.cache import make_ttl_cache
 
 
 class AzureDataError(RuntimeError):
@@ -24,7 +24,9 @@ class DataRepository:
         self._client = AzureBlobClient()
         self._blob_cache: TTLCache = make_ttl_cache(maxsize=1, ttl_seconds=ttl_seconds)
         self._df_cache: TTLCache = make_ttl_cache(maxsize=128, ttl_seconds=ttl_seconds)
-        self._range_cache: TTLCache = make_ttl_cache(maxsize=256, ttl_seconds=ttl_seconds)
+        self._range_cache: TTLCache = make_ttl_cache(
+            maxsize=256, ttl_seconds=ttl_seconds
+        )
         self._lock = threading.RLock()
         self._inflight: dict[str, threading.Event] = {}
         self._download_semaphore = threading.Semaphore(2)
@@ -48,6 +50,7 @@ class DataRepository:
                     time.sleep(0.5 * (2**attempt))
         except Exception as exc:
             raise AzureDataError(str(exc))
+        raise AzureDataError("Failed to list blobs")
 
     def download_blob_bytes(self, blob_name: str) -> bytes:
         try:
@@ -64,6 +67,7 @@ class DataRepository:
                     time.sleep(0.5 * (2**attempt))
         except Exception as exc:
             raise AzureDataError(str(exc))
+        raise AzureDataError(f"Failed to download blob {blob_name}")
 
     def load_excel(self, blob_name: str, sheet_name: str) -> pd.DataFrame:
         cache_key = f"{blob_name}:{sheet_name}"
@@ -85,7 +89,9 @@ class DataRepository:
                     return self._df_cache[cache_key].copy()
             try:
                 data = self.download_blob_bytes(blob_name)
-                df = pd.read_excel(io.BytesIO(data), sheet_name=sheet_name, engine="openpyxl")
+                df = pd.read_excel(
+                    io.BytesIO(data), sheet_name=sheet_name, engine="openpyxl"
+                )
             except Exception as exc:
                 logging.exception(
                     "Failed to load Excel sheet %s from %s after inflight wait",
@@ -99,9 +105,13 @@ class DataRepository:
 
         try:
             data = self.download_blob_bytes(blob_name)
-            df = pd.read_excel(io.BytesIO(data), sheet_name=sheet_name, engine="openpyxl")
+            df = pd.read_excel(
+                io.BytesIO(data), sheet_name=sheet_name, engine="openpyxl"
+            )
         except Exception as exc:
-            logging.exception("Failed to load Excel sheet %s from %s", sheet_name, blob_name)
+            logging.exception(
+                "Failed to load Excel sheet %s from %s", sheet_name, blob_name
+            )
             raise AzureDataError(str(exc))
         finally:
             with self._lock:
@@ -122,7 +132,10 @@ class DataRepository:
         if "Date" not in df.columns:
             raise AzureDataError("Missing Date column")
         df["Date"] = pd.to_datetime(df["Date"])
-        result = (df["Date"].min().date().isoformat(), df["Date"].max().date().isoformat())
+        result = (
+            df["Date"].min().date().isoformat(),
+            df["Date"].max().date().isoformat(),
+        )
         with self._lock:
             self._range_cache[cache_key] = result
         return result
@@ -139,9 +152,13 @@ def get_repo() -> DataRepository:
 
 
 class ScopedDataRepository:
-    def __init__(self, repo: DataRepository, allowed_buildings: list[str] | None) -> None:
+    def __init__(
+        self, repo: DataRepository, allowed_buildings: list[str] | None
+    ) -> None:
         self._repo = repo
-        self._allowed_buildings = None if allowed_buildings is None else set(allowed_buildings)
+        self._allowed_buildings = (
+            None if allowed_buildings is None else set(allowed_buildings)
+        )
 
     def _assert_access(self, blob_name: str) -> None:
         if self._allowed_buildings is None:

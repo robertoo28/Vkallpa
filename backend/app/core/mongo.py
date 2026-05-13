@@ -15,7 +15,6 @@ from .constants import (
 from .security import ensure_password_hash
 from .settings import settings
 
-
 _client: MongoClient | None = None
 _database: Database | None = None
 _initialized = False

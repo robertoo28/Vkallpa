@@ -386,7 +386,8 @@ def _validate_column_values(
         if column is None or column not in df.columns:
             continue
         series = df[column].dropna()
-        invalid_count = int(pd.to_numeric(series, errors="coerce").isna().sum())
+        numeric_series = pd.Series(pd.to_numeric(series, errors="coerce"))
+        invalid_count = int(numeric_series.isna().sum())
         if invalid_count:
             errors.append(
                 {

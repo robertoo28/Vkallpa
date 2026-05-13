@@ -3,8 +3,11 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..auth.dependencies import get_scoped_data_repository
-from ..services.data_repository import AzureDataError, DataRepository, ScopedDataRepository
-
+from ..services.data_repository import (
+    AzureDataError,
+    DataRepository,
+    ScopedDataRepository,
+)
 
 router = APIRouter()
 
@@ -17,7 +20,9 @@ def list_buildings(
         blobs = repo.list_blobs()
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
     items = []
     is_enedis_repo = bool(getattr(repo, "is_enedis_repo", False))
@@ -42,6 +47,8 @@ def get_range(
         min_date, max_date = repo.get_date_range(blob_id)
     except AzureDataError:
         logging.exception("Azure error")
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
+        )
 
     return {"min_date": min_date, "max_date": max_date}

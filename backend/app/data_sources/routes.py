@@ -25,7 +25,6 @@ from .service import (
     save_data_source_config,
 )
 
-
 router = APIRouter(
     prefix="/data-sources",
     tags=["data-sources"],

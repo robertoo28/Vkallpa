@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .data_repository import DataRepository, AzureDataError
+from .data_repository import AzureDataError, DataRepository
 
 
 def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
@@ -25,12 +25,18 @@ class FakeNILMAlgorithm:
             "Chauffage": {"color": "#FF6B6B", "winter_factor": 2.5, "base_ratio": 0.35},
             "Eclairage": {"color": "#4ECDC4", "base_ratio": 0.15},
             "Equipements": {"color": "#45B7D1", "base_ratio": 0.20},
-            "Climatisation": {"color": "#96CEB4", "summer_factor": 2.0, "base_ratio": 0.15},
+            "Climatisation": {
+                "color": "#96CEB4",
+                "summer_factor": 2.0,
+                "base_ratio": 0.15,
+            },
             "Informatique": {"color": "#FFEAA7", "base_ratio": 0.10},
             "Autres": {"color": "#DDA0DD", "base_ratio": 0.05},
         }
 
-    def decompose_signal(self, df: pd.DataFrame, aggregation: str) -> tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], pd.Series]:
+    def decompose_signal(
+        self, df: pd.DataFrame, aggregation: str
+    ) -> tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], pd.Series]:
         resample_map = {
             "Heure": "H",
             "Jour": "D",
@@ -69,7 +75,9 @@ class FakeNILMAlgorithm:
         decomposed: Dict[str, np.ndarray] = {}
         total_array = total_energy.to_numpy()
         for component, values in decomposed_raw.items():
-            normalized = np.where(sum_components > 0, values * (total_array / sum_components), 0)
+            normalized = np.where(
+                sum_components > 0, values * (total_array / sum_components), 0
+            )
             normalized = np.minimum(normalized, total_array)
             decomposed[component] = normalized
 
@@ -127,7 +135,9 @@ class FakeNILMAlgorithm:
         seasonal[no_heating_mask] = 0.0
         return seasonal
 
-    def _heating_daily_pattern(self, timestamps: pd.DatetimeIndex, aggregation: str) -> np.ndarray:
+    def _heating_daily_pattern(
+        self, timestamps: pd.DatetimeIndex, aggregation: str
+    ) -> np.ndarray:
         if aggregation == "Heure":
             hours = np.array([ts.hour for ts in timestamps])
             daily = 0.7 + 0.3 * (np.sin(2 * np.pi * (hours - 6) / 24) + 0.5)
@@ -142,7 +152,9 @@ class FakeNILMAlgorithm:
         seasonal = 1.3 - 0.6 * np.cos(2 * np.pi * (months - 1) / 12)
         return seasonal
 
-    def _lighting_daily_pattern(self, timestamps: pd.DatetimeIndex, aggregation: str) -> np.ndarray:
+    def _lighting_daily_pattern(
+        self, timestamps: pd.DatetimeIndex, aggregation: str
+    ) -> np.ndarray:
         if aggregation == "Heure":
             hours = np.array([ts.hour for ts in timestamps])
             morning_peak = np.maximum(0, np.sin(np.pi * (hours - 5) / 6))
@@ -173,7 +185,9 @@ class FakeNILMAlgorithm:
                     seasonal[i] = 2.0 - ((ts.day / 15) * 1.0)
         return seasonal
 
-    def _cooling_daily_pattern(self, timestamps: pd.DatetimeIndex, aggregation: str) -> np.ndarray:
+    def _cooling_daily_pattern(
+        self, timestamps: pd.DatetimeIndex, aggregation: str
+    ) -> np.ndarray:
         if aggregation == "Heure":
             hours = np.array([ts.hour for ts in timestamps])
             daily = 0.5 + 0.5 * np.maximum(0, np.sin(np.pi * (hours - 8) / 12))
@@ -182,7 +196,9 @@ class FakeNILMAlgorithm:
             daily = np.where(weekdays < 5, 1.1, 0.7)
         return daily
 
-    def _office_equipment_pattern(self, timestamps: pd.DatetimeIndex, aggregation: str) -> np.ndarray:
+    def _office_equipment_pattern(
+        self, timestamps: pd.DatetimeIndex, aggregation: str
+    ) -> np.ndarray:
         if aggregation == "Heure":
             hours = np.array([ts.hour for ts in timestamps])
             daily = np.where((hours >= 8) & (hours <= 18), 1.2, 0.4)
@@ -191,7 +207,9 @@ class FakeNILMAlgorithm:
             daily = np.where(weekdays < 5, 1.0, 0.3)
         return daily
 
-    def _it_equipment_pattern(self, timestamps: pd.DatetimeIndex, aggregation: str) -> np.ndarray:
+    def _it_equipment_pattern(
+        self, timestamps: pd.DatetimeIndex, aggregation: str
+    ) -> np.ndarray:
         if aggregation == "Heure":
             hours = np.array([ts.hour for ts in timestamps])
             daily = np.where((hours >= 7) & (hours <= 19), 1.1, 0.7)
@@ -221,7 +239,7 @@ def build_nilm(
     start_date = start_date or min_date
     end_date = end_date or max_date
 
-    filtered_df = df.loc[str(start_date):str(end_date)]
+    filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
         return {
             "period": {"start_date": start_date, "end_date": end_date},
@@ -237,7 +255,9 @@ def build_nilm(
         aggregation = "Jour"
 
     nilm = FakeNILMAlgorithm()
-    decomposed, confidence, total_energy = nilm.decompose_signal(filtered_df, aggregation)
+    decomposed, confidence, total_energy = nilm.decompose_signal(
+        filtered_df, aggregation
+    )
 
     total_series = [
         {"timestamp": idx.isoformat(), "value": float(val)}
@@ -255,7 +275,10 @@ def build_nilm(
             for i in range(len(values))
         ]
         conf_series = [
-            {"timestamp": total_energy.index[i].isoformat(), "value": float(confidence[name][i])}
+            {
+                "timestamp": total_energy.index[i].isoformat(),
+                "value": float(confidence[name][i]),
+            }
             for i in range(len(values))
         ]
         total_val = float(values.sum())
@@ -271,13 +294,18 @@ def build_nilm(
         )
 
     reconstruction_series = [
-        {"timestamp": total_energy.index[i].isoformat(), "value": float(reconstruction[i])}
+        {
+            "timestamp": total_energy.index[i].isoformat(),
+            "value": float(reconstruction[i]),
+        }
         for i in range(len(reconstruction))
     ]
 
     total_real = float(total_energy.sum())
     sum_decomposed = float(sum(component_totals.values()))
-    conservation_error_pct = abs(sum_decomposed - total_real) / total_real * 100 if total_real > 0 else 0.0
+    conservation_error_pct = (
+        abs(sum_decomposed - total_real) / total_real * 100 if total_real > 0 else 0.0
+    )
 
     primary_component = None
     if component_totals:

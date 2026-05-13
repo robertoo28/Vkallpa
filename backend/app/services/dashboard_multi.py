@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Dict, List
 import unicodedata
+from typing import Dict, List
 
 import pandas as pd
 
-from .data_repository import DataRepository, AzureDataError
+from .data_repository import AzureDataError, DataRepository
 
 
 def _normalize(text: str) -> str:
@@ -57,7 +57,9 @@ def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
             continue
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
-        annual = float(pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum())
+        annual = float(
+            pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum()
+        )
         file_data[blob] = annual
     return file_data
 
@@ -101,7 +103,9 @@ def _classify_equipment(name: str) -> tuple[str, str, str]:
     else:
         fluide = "Electricite"
 
-    if any(x in nom_lower for x in ["cvc", "chauffage", "ventilation", "climatisation"]):
+    if any(
+        x in nom_lower for x in ["cvc", "chauffage", "ventilation", "climatisation"]
+    ):
         usage = "CVC"
     elif "eclairage" in nom_lower:
         usage = "Eclairage"
@@ -119,8 +123,12 @@ def _classify_equipment(name: str) -> tuple[str, str, str]:
     return batiment, fluide, usage
 
 
-def _get_main_counters_only(file_data: Dict[str, float], parent_mapping: Dict[str, str]) -> Dict[str, float]:
-    parent_mapping_norm = {_normalize(k): _normalize(v) for k, v in parent_mapping.items()}
+def _get_main_counters_only(
+    file_data: Dict[str, float], parent_mapping: Dict[str, str]
+) -> Dict[str, float]:
+    parent_mapping_norm = {
+        _normalize(k): _normalize(v) for k, v in parent_mapping.items()
+    }
     all_parents_norm = set(parent_mapping_norm.values())
 
     main_counters: Dict[str, float] = {}
@@ -128,13 +136,18 @@ def _get_main_counters_only(file_data: Dict[str, float], parent_mapping: Dict[st
         filename_norm = _normalize(filename)
         if filename_norm in all_parents_norm:
             main_counters[filename] = consumption
-        elif filename_norm not in parent_mapping_norm and filename_norm not in all_parents_norm:
+        elif (
+            filename_norm not in parent_mapping_norm
+            and filename_norm not in all_parents_norm
+        ):
             main_counters[filename] = consumption
 
     return main_counters
 
 
-def _simulate_university_usage_distribution(total_consumption: float) -> Dict[str, float]:
+def _simulate_university_usage_distribution(
+    total_consumption: float,
+) -> Dict[str, float]:
     usage_distribution = {
         "Chauffage": 0.35,
         "Eclairage": 0.20,
@@ -189,7 +202,9 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
 
     total_kwh = float(df["consommation_kwh"].sum())
     total_electric = float(df[df["fluide"] == "Electricite"]["consommation_kwh"].sum())
-    total_thermique = float(df[df["fluide"] == "Energie thermique"]["consommation_kwh"].sum())
+    total_thermique = float(
+        df[df["fluide"] == "Energie thermique"]["consommation_kwh"].sum()
+    )
     total_eau = float(df[df["fluide"] == "Eau"]["consommation_kwh"].sum())
     total_gaz = float(df[df["fluide"] == "Gaz"]["consommation_kwh"].sum())
     nb_compteurs = int(len(df))
@@ -199,7 +214,10 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
     par_batiment_ordonne = par_batiment.reindex(batiments_ordre)
 
     usage_distribution = _simulate_university_usage_distribution(total_kwh)
-    hours_distribution = {"Heures ouvrees": total_kwh * 0.65, "Hors heures": total_kwh * 0.35}
+    hours_distribution = {
+        "Heures ouvrees": total_kwh * 0.65,
+        "Hors heures": total_kwh * 0.35,
+    }
 
     par_fluide = df.groupby("fluide")["consommation_kwh"].sum()
     par_fluide = par_fluide[par_fluide > 0]
@@ -222,10 +240,12 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
                 if pd.notna(val)
             ],
             "usage_distribution": [
-                {"usage": name, "kwh": float(val)} for name, val in usage_distribution.items()
+                {"usage": name, "kwh": float(val)}
+                for name, val in usage_distribution.items()
             ],
             "hours_distribution": [
-                {"label": name, "kwh": float(val)} for name, val in hours_distribution.items()
+                {"label": name, "kwh": float(val)}
+                for name, val in hours_distribution.items()
             ],
             "fluid_distribution": [
                 {"fluide": name, "kwh": float(val)} for name, val in par_fluide.items()
