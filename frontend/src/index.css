@@ -673,6 +673,11 @@ button:disabled {
   color: #9a3a3a;
 }
 
+.status-pill.warning {
+  background: rgba(225, 130, 34, 0.14);
+  color: #a65c13;
+}
+
 .data-source-layout {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) minmax(320px, 0.8fr);
@@ -753,6 +758,42 @@ button:disabled {
 .source-status-grid strong {
   color: var(--teal);
   overflow-wrap: anywhere;
+}
+
+.sync-history-table {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.sync-history-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.1fr) 90px 80px 100px minmax(120px, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  font-size: 13px;
+}
+
+.sync-history-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sync-history-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.sync-history-empty {
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  color: var(--muted);
 }
 
 .enedis-point-list {
@@ -843,6 +884,10 @@ button:disabled {
   }
 
   .data-source-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sync-history-row {
     grid-template-columns: 1fr;
   }
 

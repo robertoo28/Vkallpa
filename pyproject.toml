@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Backend API for V-Kallpa energy monitoring."
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "apscheduler>=3.11.2",
     "azure-storage-blob",
     "cachetools",
     "fastapi",

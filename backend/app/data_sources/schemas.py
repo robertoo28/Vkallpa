@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 DataSourceType = Literal["azure_blob", "enedis_mock"]
 SyncFrequency = Literal["manual", "daily", "weekly", "monthly"]
+SyncRunStatus = Literal["running", "completed", "failed"]
+SyncRunTrigger = Literal["manual", "scheduled"]
 ConnectionStatus = Literal["connected", "disconnected", "error"]
 AuthorizationStatus = Literal["pending", "active", "revoked", "expired"]
 EnedisSegment = Literal["C1", "C2", "C3", "C4", "C5", "P1", "P2", "P3", "P4"]
@@ -227,3 +229,35 @@ class EnedisSyncResponse(BaseModel):
     period_start: str
     period_end: str
     next_sync_at: str | None = None
+
+
+class DataSourceSyncRequest(EnedisSyncRequest):
+    """Request used to synchronize the active tenant data source."""
+
+
+class DataSourceSyncResponse(EnedisSyncResponse):
+    """Result of a tenant data source synchronization run."""
+
+
+class SyncRunItem(BaseModel):
+    """Stored synchronization run shown in the history table."""
+
+    id: str
+    tenant_id: str
+    source_type: DataSourceType
+    trigger: SyncRunTrigger = "manual"
+    frequency: SyncFrequency
+    period_start: str | None = None
+    period_end: str | None = None
+    status: SyncRunStatus
+    records_loaded: int = 0
+    errors: list[str] = Field(default_factory=list)
+    created_at: str | None = None
+    updated_at: str | None = None
+    completed_at: str | None = None
+
+
+class SyncRunHistoryResponse(BaseModel):
+    """List of synchronization runs for one tenant."""
+
+    items: list[SyncRunItem]

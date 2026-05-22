@@ -16,6 +16,7 @@ from ..core.mongo import (
     get_audit_logs_collection,
     get_companies_collection,
     get_data_sources_collection,
+    get_ingestion_runs_collection,
     serialize_mongo_id,
 )
 from ..services.data_repository import AzureDataError, DataRepository
@@ -24,6 +25,7 @@ from ..services.enedis_mock import (
     calculate_next_sync,
     list_usage_points,
     sync_enedis_mock,
+    sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
 from .schemas import (
@@ -452,6 +454,66 @@ def preview_data_source_file(
         "validation_errors": validation_errors,
         "is_valid": len(validation_errors) == 0,
     }
+
+
+def _serialize_sync_run(doc: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": serialize_mongo_id(doc.get("_id")),
+        "tenant_id": doc["tenant_id"],
+        "source_type": doc.get("source_type", ENEDIS_SOURCE_TYPE),
+        "trigger": doc.get("trigger", "manual"),
+        "frequency": doc.get("frequency", "daily"),
+        "period_start": doc.get("period_start"),
+        "period_end": doc.get("period_end"),
+        "status": doc.get("status", "failed"),
+        "records_loaded": int(doc.get("records_loaded", 0)),
+        "errors": list(doc.get("errors", [])),
+        "created_at": _serialize_datetime(doc.get("created_at")),
+        "updated_at": _serialize_datetime(doc.get("updated_at")),
+        "completed_at": _serialize_datetime(doc.get("completed_at")),
+    }
+
+
+def list_sync_history(
+    actor: CurrentUserContext,
+    tenant_id: str | None,
+    limit: int,
+) -> dict[str, Any]:
+    """Return recent synchronization runs for a tenant."""
+    resolved_tenant_id = resolve_tenant_id(actor, tenant_id)
+    docs = (
+        get_ingestion_runs_collection()
+        .find({"tenant_id": resolved_tenant_id})
+        .sort("created_at", -1)
+        .limit(limit)
+    )
+    return {"items": [_serialize_sync_run(doc) for doc in docs]}
+
+
+def run_data_source_sync(
+    actor: CurrentUserContext,
+    tenant_id: str | None,
+    start_date: str | None,
+    end_date: str | None,
+) -> dict[str, Any]:
+    """Run a manual synchronization for the active tenant source."""
+    resolved_tenant_id = resolve_tenant_id(actor, tenant_id)
+    config = get_data_sources_collection().find_one({"tenant_id": resolved_tenant_id})
+    if config is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tenant data source is not configured",
+        )
+    if config.get("source_type") == ENEDIS_SOURCE_TYPE:
+        return sync_enedis_mock_for_tenant(
+            resolved_tenant_id,
+            start_date,
+            end_date,
+        )
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Manual sync is available only for Enedis mock sources",
+    )
 
 
 def run_enedis_sync(
