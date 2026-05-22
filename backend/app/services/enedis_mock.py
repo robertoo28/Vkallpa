@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 from bson import ObjectId
@@ -28,6 +28,7 @@ LOAD_CURVE_MEASURE = "load_curve"
 DAILY_CONSUMPTION_MEASURE = "daily_consumption"
 MAX_POWER_MEASURE = "max_power"
 DEFAULT_INTERVAL_MINUTES = 30
+SyncTrigger = Literal["manual", "scheduled"]
 
 
 def _utcnow() -> datetime:
@@ -311,6 +312,7 @@ def _write_usage_point_energy(
     common = {
         "tenant_id": tenant_id,
         "building_id": point["building_id"],
+        "site_id": point["building_id"],
         "building_label": point["label"],
         "prm": point["prm"],
         "source": ENEDIS_SOURCE_TYPE,
@@ -356,36 +358,10 @@ def _write_usage_point_energy(
     return records_loaded
 
 
-def sync_enedis_mock(
-    actor: CurrentUserContext,
-    requested_tenant_id: str | None,
+def _build_sync_period(
     start_date: str | None,
     end_date: str | None,
-) -> dict[str, Any]:
-    """Run a manual Enedis mock ingestion for one tenant."""
-    if actor.role not in {ROLE_VKALLPA_ADMIN, ROLE_COMPANY_ADMIN}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
-
-    tenant_id = _resolve_tenant_id(actor, requested_tenant_id)
-    config = get_data_sources_collection().find_one({"tenant_id": tenant_id})
-    if not config or config.get("source_type") != ENEDIS_SOURCE_TYPE:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tenant does not use Enedis mock",
-        )
-    if config.get("connection_status") != "connected":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Enedis mock source is not connected",
-        )
-
-    points = _active_usage_point_docs(tenant_id)
-    if not points:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="At least one active Enedis authorization is required",
-        )
-
+) -> tuple[date, date]:
     yesterday = _utcnow().date() - timedelta(days=1)
     period_start = _parse_date(start_date, yesterday)
     period_end = _parse_date(end_date, period_start)
@@ -401,12 +377,21 @@ def sync_enedis_mock(
         )
     if period_end > yesterday:
         period_end = yesterday
+    return period_start, period_end
 
+
+def _insert_sync_run(
+    tenant_id: str,
+    config: dict[str, Any],
+    period_start: date,
+    period_end: date,
+    trigger: SyncTrigger,
+) -> ObjectId:
     now = _utcnow()
-    runs = get_ingestion_runs_collection()
     run_doc = {
         "tenant_id": tenant_id,
         "source_type": ENEDIS_SOURCE_TYPE,
+        "trigger": trigger,
         "frequency": config.get("sync_frequency", "daily"),
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
@@ -416,7 +401,103 @@ def sync_enedis_mock(
         "created_at": now,
         "updated_at": now,
     }
-    run_id = runs.insert_one(run_doc).inserted_id
+    return get_ingestion_runs_collection().insert_one(run_doc).inserted_id
+
+
+def _update_source_schedule(
+    tenant_id: str,
+    frequency: SyncFrequency,
+    updated_at: datetime,
+    *,
+    last_sync_at: datetime | None = None,
+) -> datetime | None:
+    next_sync_at = calculate_next_sync(frequency, updated_at)
+    update_doc: dict[str, Any] = {
+        "next_sync_at": next_sync_at,
+        "updated_at": updated_at,
+    }
+    if last_sync_at is not None:
+        update_doc["last_sync_at"] = last_sync_at
+
+    get_data_sources_collection().update_one(
+        {"tenant_id": tenant_id},
+        {"$set": update_doc},
+    )
+    return next_sync_at
+
+
+def _record_failed_sync_run(
+    tenant_id: str,
+    config: dict[str, Any],
+    period_start: date,
+    period_end: date,
+    trigger: SyncTrigger,
+    error: str,
+) -> None:
+    now = _utcnow()
+    frequency = config.get("sync_frequency", "daily")
+    get_ingestion_runs_collection().insert_one(
+        {
+            "tenant_id": tenant_id,
+            "source_type": ENEDIS_SOURCE_TYPE,
+            "trigger": trigger,
+            "frequency": frequency,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "status": "failed",
+            "records_loaded": 0,
+            "errors": [error],
+            "created_at": now,
+            "updated_at": now,
+            "completed_at": now,
+        }
+    )
+    _update_source_schedule(tenant_id, frequency, now)
+
+
+def sync_enedis_mock_for_tenant(
+    tenant_id: str,
+    start_date: str | None,
+    end_date: str | None,
+    trigger: SyncTrigger = "manual",
+) -> dict[str, Any]:
+    """Run an Enedis mock ingestion for one tenant."""
+    config = get_data_sources_collection().find_one({"tenant_id": tenant_id})
+    if not config or config.get("source_type") != ENEDIS_SOURCE_TYPE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tenant does not use Enedis mock",
+        )
+
+    period_start, period_end = _build_sync_period(start_date, end_date)
+    if config.get("connection_status") != "connected":
+        detail = "Enedis mock source is not connected"
+        _record_failed_sync_run(
+            tenant_id,
+            config,
+            period_start,
+            period_end,
+            trigger,
+            detail,
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    points = _active_usage_point_docs(tenant_id)
+    if not points:
+        detail = "At least one active Enedis authorization is required"
+        _record_failed_sync_run(
+            tenant_id,
+            config,
+            period_start,
+            period_end,
+            trigger,
+            detail,
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    frequency = config.get("sync_frequency", "daily")
+    runs = get_ingestion_runs_collection()
+    run_id = _insert_sync_run(tenant_id, config, period_start, period_end, trigger)
 
     try:
         records_loaded = sum(
@@ -426,19 +507,21 @@ def sync_enedis_mock(
             for point in points
         )
     except Exception as exc:
+        completed_at = _utcnow()
         runs.update_one(
             {"_id": run_id},
             {
                 "$set": {
                     "status": "failed",
                     "errors": [str(exc)],
-                    "updated_at": _utcnow(),
+                    "updated_at": completed_at,
+                    "completed_at": completed_at,
                 }
             },
         )
+        _update_source_schedule(tenant_id, frequency, completed_at)
         raise
 
-    next_sync_at = calculate_next_sync(config.get("sync_frequency", "daily"))
     completed_at = _utcnow()
     runs.update_one(
         {"_id": run_id},
@@ -451,15 +534,11 @@ def sync_enedis_mock(
             }
         },
     )
-    get_data_sources_collection().update_one(
-        {"tenant_id": tenant_id},
-        {
-            "$set": {
-                "last_sync_at": completed_at,
-                "next_sync_at": next_sync_at,
-                "updated_at": completed_at,
-            }
-        },
+    next_sync_at = _update_source_schedule(
+        tenant_id,
+        frequency,
+        completed_at,
+        last_sync_at=completed_at,
     )
 
     return {
@@ -471,6 +550,20 @@ def sync_enedis_mock(
         "period_end": period_end.isoformat(),
         "next_sync_at": _serialize_datetime(next_sync_at),
     }
+
+
+def sync_enedis_mock(
+    actor: CurrentUserContext,
+    requested_tenant_id: str | None,
+    start_date: str | None,
+    end_date: str | None,
+) -> dict[str, Any]:
+    """Run a manual Enedis mock ingestion for one tenant."""
+    if actor.role not in {ROLE_VKALLPA_ADMIN, ROLE_COMPANY_ADMIN}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
+    tenant_id = _resolve_tenant_id(actor, requested_tenant_id)
+    return sync_enedis_mock_for_tenant(tenant_id, start_date, end_date)
 
 
 class EnedisMongoRepository:

@@ -178,6 +178,14 @@ def initialize_database() -> None:
         ],
         name="energy_data_tenant_building_timestamp_idx",
     )
+    energy_data.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("site_id", ASCENDING),
+            ("timestamp", ASCENDING),
+        ],
+        name="energy_data_tenant_site_timestamp_idx",
+    )
     ingestion_runs.create_index(
         [("tenant_id", ASCENDING), ("created_at", ASCENDING)],
         name="ingestion_runs_tenant_created_at_idx",

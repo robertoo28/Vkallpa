@@ -10,12 +10,15 @@ from jose import jwt
 from backend.app.auth.dependencies import get_data_repository
 from backend.app.core.mongo import (
     get_audit_logs_collection,
+    get_data_sources_collection,
     get_email_outbox_collection,
     get_energy_data_collection,
+    get_ingestion_runs_collection,
     reset_database_state,
     set_test_database,
 )
 from backend.app.core.settings import settings
+from backend.app.data_sources.scheduler import run_due_scheduled_syncs
 from backend.app.main import app
 
 
@@ -705,7 +708,7 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     assert saved.json()["usage_points"][0]["prm"] == "12345678901234"
 
     sync = client.post(
-        "/api/v1/data-sources/enedis/sync",
+        "/api/v1/data-sources/sync",
         headers=admin_headers,
         json={
             "tenant_id": "enedis-tenant",
@@ -721,9 +724,24 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
         {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
     )
     assert energy_count == sync_payload["records_loaded"]
+    energy_doc = get_energy_data_collection().find_one(
+        {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+    )
+    assert energy_doc is not None
+    assert energy_doc["site_id"] == "enedis-campus-a"
+
+    history = client.get(
+        "/api/v1/data-sources/sync/history?tenant_id=enedis-tenant",
+        headers=admin_headers,
+    )
+    assert history.status_code == 200, history.text
+    history_item = history.json()["items"][0]
+    assert history_item["status"] == "completed"
+    assert history_item["trigger"] == "manual"
+    assert history_item["records_loaded"] == sync_payload["records_loaded"]
 
     second_sync = client.post(
-        "/api/v1/data-sources/enedis/sync",
+        "/api/v1/data-sources/sync",
         headers=admin_headers,
         json={
             "tenant_id": "enedis-tenant",
@@ -791,6 +809,66 @@ def test_enedis_sync_requires_active_authorization(client: TestClient) -> None:
     assert (
         sync.json()["detail"] == "At least one active Enedis authorization is required"
     )
+
+    history = client.get(
+        "/api/v1/data-sources/sync/history?tenant_id=pending-enedis",
+        headers=admin_headers,
+    )
+    assert history.status_code == 200, history.text
+    item = history.json()["items"][0]
+    assert item["status"] == "failed"
+    assert item["records_loaded"] == 0
+    assert item["errors"] == ["At least one active Enedis authorization is required"]
+
+
+def test_scheduler_runs_due_enedis_syncs(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "scheduled-enedis",
+            "name": "Scheduled Enedis",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "scheduled-enedis-admin@example.com",
+            "admin_full_name": "Scheduled Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("scheduled-enedis"),
+    )
+    assert saved.status_code == 200, saved.text
+
+    due_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    get_data_sources_collection().update_one(
+        {"tenant_id": "scheduled-enedis"},
+        {"$set": {"next_sync_at": due_at}},
+    )
+
+    assert run_due_scheduled_syncs() == 1
+
+    run = get_ingestion_runs_collection().find_one(
+        {"tenant_id": "scheduled-enedis"},
+        sort=[("created_at", -1)],
+    )
+    assert run is not None
+    assert run["status"] == "completed"
+    assert run["trigger"] == "scheduled"
+    assert run["records_loaded"] > 0
+
+    source = get_data_sources_collection().find_one({"tenant_id": "scheduled-enedis"})
+    assert source is not None
+    next_sync_at = source["next_sync_at"]
+    if next_sync_at.tzinfo is None:
+        next_sync_at = next_sync_at.replace(tzinfo=timezone.utc)
+    assert next_sync_at > due_at
 
 
 def test_enedis_buildings_are_tenant_scoped(client: TestClient) -> None:

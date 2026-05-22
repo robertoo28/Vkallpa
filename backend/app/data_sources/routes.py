@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from ..auth.dependencies import (
     get_current_user,
@@ -14,13 +14,18 @@ from .schemas import (
     DataSourceFilesResponse,
     DataSourcePreviewRequest,
     DataSourcePreviewResponse,
+    DataSourceSyncRequest,
+    DataSourceSyncResponse,
     EnedisSyncRequest,
     EnedisSyncResponse,
+    SyncRunHistoryResponse,
 )
 from .service import (
     get_data_source_config,
     list_data_source_files,
+    list_sync_history,
     preview_data_source_file,
+    run_data_source_sync,
     run_enedis_sync,
     save_data_source_config,
 )
@@ -75,6 +80,34 @@ def post_data_source_preview(
     """Preview a CSV or XLSX file and return non-blocking validation errors."""
     return DataSourcePreviewResponse.model_validate(
         preview_data_source_file(current_user, payload, repo)
+    )
+
+
+@router.post("/sync", response_model=DataSourceSyncResponse)
+def post_data_source_sync(
+    payload: DataSourceSyncRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+) -> DataSourceSyncResponse:
+    """Run a manual synchronization for the selected tenant data source."""
+    return DataSourceSyncResponse.model_validate(
+        run_data_source_sync(
+            current_user,
+            payload.tenant_id,
+            payload.start_date,
+            payload.end_date,
+        )
+    )
+
+
+@router.get("/sync/history", response_model=SyncRunHistoryResponse)
+def get_data_source_sync_history(
+    tenant_id: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    current_user: CurrentUserContext = Depends(get_current_user),
+) -> SyncRunHistoryResponse:
+    """Return recent synchronization runs for the selected tenant."""
+    return SyncRunHistoryResponse.model_validate(
+        list_sync_history(current_user, tenant_id, limit)
     )
 
 

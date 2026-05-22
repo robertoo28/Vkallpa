@@ -13,6 +13,7 @@ from .auth.routes import router as auth_router
 from .core.mongo import close_database, initialize_database
 from .core.settings import settings
 from .data_sources.routes import router as data_sources_router
+from .data_sources.scheduler import start_sync_scheduler, stop_sync_scheduler
 from .routers.accueil import router as accueil_router
 from .routers.buildings import router as buildings_router
 from .routers.dashboard_multi import router as dashboard_multi_router
@@ -53,10 +54,12 @@ app = FastAPI(title="V-Kallpa API")
 @app.on_event("startup")
 def startup_event() -> None:
     initialize_database()
+    start_sync_scheduler()
 
 
 @app.on_event("shutdown")
 def shutdown_event() -> None:
+    stop_sync_scheduler()
     close_database()
 
 

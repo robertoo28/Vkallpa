@@ -82,6 +82,36 @@ const formatDateTime = (value) => {
   return new Date(value).toLocaleString()
 }
 
+const syncStatusLabels = {
+  completed: 'Exito',
+  failed: 'Error',
+  running: 'En curso',
+}
+
+const syncTriggerLabels = {
+  manual: 'Manual',
+  scheduled: 'Programada',
+}
+
+const getSyncStatusClass = (status) => {
+  if (status === 'completed') return 'active'
+  if (status === 'running') return 'warning'
+  return 'inactive'
+}
+
+const formatSyncPeriod = (item) => {
+  if (!item.period_start || !item.period_end) return 'Sin periodo'
+  if (item.period_start === item.period_end) return item.period_start
+  return `${item.period_start} - ${item.period_end}`
+}
+
+const fetchSyncHistory = async (tenantId) => {
+  const response = await apiFetch(
+    `/data-sources/sync/history${tenantQuery(tenantId)}`,
+  )
+  return response.items || []
+}
+
 const DataSourcesAdmin = () => {
   const { user } = useAuth()
   const [tenants, setTenants] = useState([])
@@ -90,10 +120,12 @@ const DataSourcesAdmin = () => {
   const [files, setFiles] = useState([])
   const [selectedFile, setSelectedFile] = useState('')
   const [preview, setPreview] = useState(null)
+  const [syncHistory, setSyncHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [configLoading, setConfigLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [previewing, setPreviewing] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
 
@@ -155,11 +187,14 @@ const DataSourcesAdmin = () => {
           )
           fileItems = filesResponse.items || []
         }
+        const historyItems = await fetchSyncHistory(selectedTenant)
         setConfig(normalizedConfig)
         setFiles(fileItems)
         setSelectedFile(fileItems[0]?.name || '')
+        setSyncHistory(historyItems)
       } catch {
         setError('No se pudo cargar la fuente de datos.')
+        setSyncHistory([])
       } finally {
         setConfigLoading(false)
       }
@@ -285,7 +320,7 @@ const DataSourcesAdmin = () => {
   }
 
   const handleSync = async () => {
-    setPreviewing(true)
+    setSyncing(true)
     setError(null)
     setNotice(null)
 
@@ -296,7 +331,7 @@ const DataSourcesAdmin = () => {
       })
       setConfig(normalizeConfig(saved))
 
-      const response = await apiFetch('/data-sources/enedis/sync', {
+      const response = await apiFetch('/data-sources/sync', {
         method: 'POST',
         body: JSON.stringify({
           tenant_id: selectedTenant,
@@ -307,11 +342,12 @@ const DataSourcesAdmin = () => {
         last_sync_at: new Date().toISOString(),
         next_sync_at: response.next_sync_at,
       }))
+      setSyncHistory(await fetchSyncHistory(selectedTenant))
       setNotice(`Sincronizacion Enedis completada: ${response.records_loaded} registros.`)
     } catch {
       setError('No se pudo sincronizar Enedis.')
     } finally {
-      setPreviewing(false)
+      setSyncing(false)
     }
   }
 
@@ -503,11 +539,11 @@ const DataSourcesAdmin = () => {
               </div>
               <button
                 className="btn-secondary"
-                disabled={previewing || saving || !config.usage_points.length}
+                disabled={syncing || saving || !config.usage_points.length}
                 onClick={handleSync}
                 type="button"
               >
-                {previewing ? 'Sincronizando...' : 'Sincronizar'}
+                {syncing ? 'Sincronizando...' : 'Sincronizar'}
               </button>
             </div>
             <div className="source-status-grid">
@@ -523,6 +559,32 @@ const DataSourcesAdmin = () => {
                 <span>PRM activos</span>
                 <strong>{config.usage_points.length}</strong>
               </div>
+            </div>
+            <div className="sync-history-table">
+              <div className="sync-history-row sync-history-header">
+                <span>Fecha</span>
+                <span>Estado</span>
+                <span>Registros</span>
+                <span>Tipo</span>
+                <span>Periodo</span>
+              </div>
+              {syncHistory.length === 0 ? (
+                <div className="sync-history-empty">Sin sincronizaciones</div>
+              ) : (
+                syncHistory.map((item) => (
+                  <div className="sync-history-row" key={item.id}>
+                    <span>{formatDateTime(item.completed_at || item.created_at)}</span>
+                    <span
+                      className={`status-pill ${getSyncStatusClass(item.status)}`}
+                    >
+                      {syncStatusLabels[item.status] || item.status}
+                    </span>
+                    <strong>{item.records_loaded}</strong>
+                    <span>{syncTriggerLabels[item.trigger] || item.trigger}</span>
+                    <span>{formatSyncPeriod(item)}</span>
+                  </div>
+                ))
+              )}
             </div>
           </section>
         )}
