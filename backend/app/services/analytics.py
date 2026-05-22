@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Protocol
 
 import pandas as pd
@@ -14,7 +14,11 @@ from ..core.mongo import (
     get_energy_data_collection,
 )
 from .data_repository import AzureDataError
-from .enedis_mock import DAILY_CONSUMPTION_MEASURE, ENEDIS_SOURCE_TYPE
+from .enedis_mock import (
+    DAILY_CONSUMPTION_MEASURE,
+    ENEDIS_SOURCE_TYPE,
+    LOAD_CURVE_MEASURE,
+)
 
 
 class EnergyRepository(Protocol):
@@ -30,6 +34,9 @@ class EnergyRepository(Protocol):
 
 
 TenantConfig = dict[str, dict[str, Any]]
+EnergyReading = tuple[datetime, float]
+TimeBucket = dict[datetime | date, float]
+WEEKDAY_LABELS = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"]
 
 
 def build_energy_kpis(
@@ -71,6 +78,35 @@ def build_energy_kpis(
         tenant_scope["config"],
         period_start,
         period_end,
+        source="repository",
+    )
+
+
+def build_energy_trends(
+    current_user: CurrentUserContext,
+    repo: EnergyRepository,
+    tenant_id: str | None = None,
+) -> dict[str, Any]:
+    """Build tenant-scoped 24h and weekly energy trend series."""
+    tenant_scope = _resolve_tenant_scope(current_user, tenant_id)
+    if _tenant_uses_enedis(tenant_scope["tenant_id"]):
+        readings = _load_mongo_trend_readings(
+            tenant_scope["tenant_id"],
+            tenant_scope["allowed_building_ids"],
+        )
+        return _build_trend_payload(
+            readings,
+            tenant_scope["config"],
+            source="enedis_mock",
+        )
+
+    readings = _load_repository_trend_readings(
+        repo,
+        tenant_scope["allowed_building_ids"],
+    )
+    return _build_trend_payload(
+        readings,
+        tenant_scope["config"],
         source="repository",
     )
 
@@ -176,21 +212,36 @@ def _build_timestamp_filter(
     return timestamp_filter
 
 
+def _build_energy_match(
+    tenant_id: str,
+    allowed_building_ids: list[str] | None,
+    measure_type: str,
+) -> dict[str, Any] | None:
+    if allowed_building_ids is not None and not allowed_building_ids:
+        return None
+
+    match: dict[str, Any] = {
+        "tenant_id": tenant_id,
+        "measure_type": measure_type,
+    }
+    if allowed_building_ids is not None:
+        match["building_id"] = {"$in": allowed_building_ids}
+    return match
+
+
 def _aggregate_mongo_energy(
     tenant_id: str,
     allowed_building_ids: list[str] | None,
     start_date: date | None,
     end_date: date | None,
 ) -> dict[str, Any]:
-    if allowed_building_ids is not None and not allowed_building_ids:
+    match = _build_energy_match(
+        tenant_id,
+        allowed_building_ids,
+        DAILY_CONSUMPTION_MEASURE,
+    )
+    if match is None:
         return _empty_totals()
-
-    match: dict[str, Any] = {
-        "tenant_id": tenant_id,
-        "measure_type": DAILY_CONSUMPTION_MEASURE,
-    }
-    if allowed_building_ids is not None:
-        match["building_id"] = {"$in": allowed_building_ids}
 
     timestamp_filter = _build_timestamp_filter(start_date, end_date)
     if timestamp_filter:
@@ -405,4 +456,292 @@ def _format_period_date(
     value = requested_date or data_date
     if value is None:
         return None
+    return value.isoformat()
+
+
+def _load_mongo_trend_readings(
+    tenant_id: str,
+    allowed_building_ids: list[str] | None,
+) -> list[EnergyReading]:
+    match = _build_energy_match(
+        tenant_id,
+        allowed_building_ids,
+        LOAD_CURVE_MEASURE,
+    )
+    if match is None:
+        return []
+
+    collection = get_energy_data_collection()
+    latest = collection.find_one(match, sort=[("timestamp", -1)])
+    if latest is None:
+        return []
+
+    reference = _normalize_timestamp(latest.get("timestamp"))
+    if reference is None:
+        return []
+
+    window_match = {
+        **match,
+        "timestamp": {"$gte": _trend_query_start(reference)},
+    }
+    docs = collection.find(window_match).sort("timestamp", 1)
+    return [
+        reading
+        for doc in docs
+        if (
+            reading := _reading_from_record(doc.get("timestamp"), doc.get("energy_kwh"))
+        )
+        is not None
+    ]
+
+
+def _load_repository_trend_readings(
+    repo: EnergyRepository,
+    allowed_building_ids: list[str] | None,
+) -> list[EnergyReading]:
+    if allowed_building_ids is not None and not allowed_building_ids:
+        return []
+
+    allowed_set = set(allowed_building_ids) if allowed_building_ids else None
+    readings: list[EnergyReading] = []
+    for blob_name in repo.list_blobs():
+        if allowed_set is not None and blob_name not in allowed_set:
+            continue
+        if not blob_name.lower().endswith((".xls", ".xlsx")):
+            continue
+        readings.extend(_load_repository_blob_readings(repo, blob_name))
+    return readings
+
+
+def _load_repository_blob_readings(
+    repo: EnergyRepository,
+    blob_name: str,
+) -> list[EnergyReading]:
+    try:
+        df = repo.load_excel(blob_name, sheet_name="Donnees_Detaillees")
+    except AzureDataError:
+        return []
+
+    if "Date" not in df.columns or "Energie_periode_kWh" not in df.columns:
+        return []
+
+    timestamps = pd.Series(pd.to_datetime(df["Date"], errors="coerce", utc=True))
+    energy_values = pd.Series(pd.to_numeric(df["Energie_periode_kWh"], errors="coerce"))
+    valid_rows = timestamps.notna() & energy_values.notna()
+    return [
+        (timestamp.to_pydatetime(), float(energy_kwh))
+        for timestamp, energy_kwh in zip(
+            timestamps.loc[valid_rows],
+            energy_values.loc[valid_rows],
+            strict=False,
+        )
+    ]
+
+
+def _reading_from_record(timestamp: Any, energy_kwh: Any) -> EnergyReading | None:
+    parsed_timestamp = _normalize_timestamp(timestamp)
+    if parsed_timestamp is None:
+        return None
+    try:
+        return parsed_timestamp, float(energy_kwh or 0)
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalize_timestamp(value: Any) -> datetime | None:
+    parsed = pd.to_datetime(value, errors="coerce", utc=True)
+    if pd.isna(parsed):
+        return None
+    if isinstance(parsed, pd.Timestamp):
+        return parsed.to_pydatetime()
+    if isinstance(parsed, datetime):
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    return None
+
+
+def _trend_query_start(reference: datetime) -> datetime:
+    reference_day = reference.date()
+    week_start = reference_day - timedelta(days=reference_day.weekday())
+    previous_week_start = week_start - timedelta(days=7)
+    hourly_start = _floor_hour(reference) - timedelta(hours=23)
+    weekly_start = datetime.combine(
+        previous_week_start,
+        time.min,
+        tzinfo=timezone.utc,
+    )
+    return min(hourly_start, weekly_start)
+
+
+def _build_trend_payload(
+    readings: list[EnergyReading],
+    config: TenantConfig,
+    source: str,
+) -> dict[str, Any]:
+    energy_unit = str(config["energy"].get("energy_unit") or "kWh")
+    if not readings:
+        return {
+            "source": source,
+            "energy_unit": energy_unit,
+            "reference_timestamp": None,
+            "last_24h": {
+                "start_timestamp": None,
+                "end_timestamp": None,
+                "points": [],
+            },
+            "weekly": {
+                "current_week_start": None,
+                "current_week_end": None,
+                "previous_week_start": None,
+                "previous_week_end": None,
+                "points": [],
+            },
+        }
+
+    reference = max(timestamp for timestamp, _ in readings)
+    return {
+        "source": source,
+        "energy_unit": energy_unit,
+        "reference_timestamp": _format_timestamp(reference),
+        "last_24h": _build_last_24h_trend(readings, reference, energy_unit),
+        "weekly": _build_weekly_trend(readings, reference, energy_unit),
+    }
+
+
+def _build_last_24h_trend(
+    readings: list[EnergyReading],
+    reference: datetime,
+    energy_unit: str,
+) -> dict[str, Any]:
+    end_hour = _floor_hour(reference)
+    start_hour = end_hour - timedelta(hours=23)
+    exclusive_end = end_hour + timedelta(hours=1)
+    buckets: TimeBucket = {}
+
+    for timestamp, energy_kwh in readings:
+        if start_hour <= timestamp < exclusive_end:
+            bucket = _floor_hour(timestamp)
+            buckets[bucket] = buckets.get(bucket, 0.0) + energy_kwh
+
+    points = [
+        _build_hourly_point(
+            start_hour + timedelta(hours=offset),
+            buckets,
+            energy_unit,
+        )
+        for offset in range(24)
+    ]
+    return {
+        "start_timestamp": _format_timestamp(start_hour),
+        "end_timestamp": _format_timestamp(end_hour),
+        "points": points,
+    }
+
+
+def _build_weekly_trend(
+    readings: list[EnergyReading],
+    reference: datetime,
+    energy_unit: str,
+) -> dict[str, Any]:
+    current_week_start = reference.date() - timedelta(days=reference.date().weekday())
+    current_week_end = current_week_start + timedelta(days=6)
+    previous_week_start = current_week_start - timedelta(days=7)
+    previous_week_end = current_week_start - timedelta(days=1)
+    buckets: TimeBucket = {}
+
+    for timestamp, energy_kwh in readings:
+        reading_day = timestamp.date()
+        if previous_week_start <= reading_day <= current_week_end:
+            buckets[reading_day] = buckets.get(reading_day, 0.0) + energy_kwh
+
+    points = [
+        _build_weekly_point(
+            offset,
+            current_week_start,
+            previous_week_start,
+            reference.date(),
+            buckets,
+            energy_unit,
+        )
+        for offset in range(7)
+    ]
+    return {
+        "current_week_start": current_week_start.isoformat(),
+        "current_week_end": current_week_end.isoformat(),
+        "previous_week_start": previous_week_start.isoformat(),
+        "previous_week_end": previous_week_end.isoformat(),
+        "points": points,
+    }
+
+
+def _build_hourly_point(
+    bucket: datetime,
+    buckets: TimeBucket,
+    energy_unit: str,
+) -> dict[str, Any]:
+    consumption_kwh = _bucket_value(buckets, bucket)
+    return {
+        "timestamp": _format_timestamp(bucket),
+        "label": bucket.strftime("%H:%M"),
+        "consumption_kwh": consumption_kwh,
+        "display_consumption": _display_consumption(consumption_kwh, energy_unit),
+    }
+
+
+def _build_weekly_point(
+    offset: int,
+    current_week_start: date,
+    previous_week_start: date,
+    reference_day: date,
+    buckets: TimeBucket,
+    energy_unit: str,
+) -> dict[str, Any]:
+    current_day = current_week_start + timedelta(days=offset)
+    previous_day = previous_week_start + timedelta(days=offset)
+    current_consumption = (
+        _bucket_value(buckets, current_day) if current_day <= reference_day else None
+    )
+    previous_consumption = _bucket_value(buckets, previous_day)
+
+    return {
+        "weekday": offset,
+        "label": WEEKDAY_LABELS[offset],
+        "current_date": current_day.isoformat(),
+        "previous_date": previous_day.isoformat(),
+        "current_consumption_kwh": current_consumption,
+        "previous_consumption_kwh": previous_consumption,
+        "current_display_consumption": _display_consumption(
+            current_consumption,
+            energy_unit,
+        ),
+        "previous_display_consumption": _display_consumption(
+            previous_consumption,
+            energy_unit,
+        ),
+    }
+
+
+def _floor_hour(value: datetime) -> datetime:
+    return value.replace(minute=0, second=0, microsecond=0)
+
+
+def _bucket_value(buckets: TimeBucket, key: datetime | date) -> float | None:
+    if key not in buckets:
+        return None
+    return buckets[key]
+
+
+def _display_consumption(
+    consumption_kwh: float | None,
+    energy_unit: str,
+) -> float | None:
+    if consumption_kwh is None:
+        return None
+    if energy_unit == "MWh":
+        return consumption_kwh / 1000
+    return consumption_kwh
+
+
+def _format_timestamp(value: datetime) -> str:
     return value.isoformat()
