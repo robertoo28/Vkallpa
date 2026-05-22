@@ -948,6 +948,123 @@ def test_analytics_kpis_falls_back_to_repository_data(
     assert payload["carbon_tco2e"] == pytest.approx(0.006)
 
 
+def test_analytics_trends_builds_repository_24h_and_weekly_series(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "repo-trends",
+            "name": "Repository Trends",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "repo-trends-admin@example.com",
+            "admin_full_name": "Repository Trends Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    company_admin = login(client, "repo-trends-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    hourly_points = payload["last_24h"]["points"]
+    weekly_points = payload["weekly"]["points"]
+    assert payload["source"] == "repository"
+    assert payload["reference_timestamp"] == "2024-01-02T23:00:00+00:00"
+    assert payload["last_24h"]["start_timestamp"] == "2024-01-02T00:00:00+00:00"
+    assert len(hourly_points) == 24
+    assert all(
+        point["consumption_kwh"] == pytest.approx(1.0) for point in hourly_points
+    )
+    assert payload["weekly"]["current_week_start"] == "2024-01-01"
+    assert weekly_points[0]["current_consumption_kwh"] == pytest.approx(24.0)
+    assert weekly_points[1]["current_consumption_kwh"] == pytest.approx(24.0)
+    assert weekly_points[2]["current_consumption_kwh"] is None
+    assert weekly_points[0]["previous_consumption_kwh"] is None
+
+
+def test_analytics_trends_uses_enedis_load_curve_for_week_comparison(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-trends",
+            "name": "Enedis Trends",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-trends-admin@example.com",
+            "admin_full_name": "Enedis Trends Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-trends",
+            building_id="enedis-trends-building",
+        ),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-trends",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-08",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+
+    company_admin = login(client, "enedis-trends-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    hourly_points = payload["last_24h"]["points"]
+    first_weekday = payload["weekly"]["points"][0]
+    assert payload["source"] == "enedis_mock"
+    assert payload["weekly"]["current_week_start"] == "2024-01-08"
+    assert payload["weekly"]["previous_week_start"] == "2024-01-01"
+    assert len(hourly_points) == 24
+    assert all(point["consumption_kwh"] > 0 for point in hourly_points)
+    assert first_weekday["current_consumption_kwh"] > 0
+    assert first_weekday["previous_consumption_kwh"] > 0
+
+
+def test_analytics_trends_requires_tenant_id_for_vkallpa_admin(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(admin["access_token"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "tenant_id is required"
+
+
 def test_enedis_sync_requires_active_authorization(client: TestClient) -> None:
     admin = login(client, "admin", "admin")
     admin_headers = auth_headers(admin["access_token"])

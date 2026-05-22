@@ -76,3 +76,13 @@ debugging notes.
 - Action next time: Start story-specific verification servers on alternate
   ports when needed, point the frontend explicitly at that API, and remove
   `frontend/.vite/` before running frontend lint.
+
+### 2026-05-22 - KAN-23 - Browser verification fallback
+- Context: The in-app Browser runtime was present but rejected the trusted
+  bridge during dashboard verification.
+- Feedback: Frontend manual QA can still be realistic without the Browser
+  plugin when local Chrome is available.
+- Action next time: Keep using Browser first. If it cannot connect, start a
+  story-scoped backend/frontend pair and drive local Chrome through the debug
+  protocol to verify login, route rendering, chart counts, and desktop/mobile
+  layout.

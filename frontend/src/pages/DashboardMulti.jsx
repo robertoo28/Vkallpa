@@ -25,17 +25,32 @@ const buildKpiPath = ({ endDate, startDate, tenantId }) => {
   return `/analytics/kpis${query ? `?${query}` : ''}`
 }
 
+const buildTrendsPath = ({ tenantId }) => {
+  const params = new URLSearchParams()
+  if (tenantId) params.set('tenant_id', tenantId)
+
+  const query = params.toString()
+  return `/analytics/trends${query ? `?${query}` : ''}`
+}
+
+const getSeriesValue = (value) => {
+  return typeof value === 'number' ? value : null
+}
+
 const DashboardMulti = () => {
   const { user } = useAuth()
   const [data, setData] = useState(null)
   const [kpis, setKpis] = useState(null)
+  const [trends, setTrends] = useState(null)
   const [tenants, setTenants] = useState([])
   const [selectedTenant, setSelectedTenant] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [error, setError] = useState(null)
   const [kpiError, setKpiError] = useState(null)
+  const [trendError, setTrendError] = useState(null)
   const [kpiLoading, setKpiLoading] = useState(false)
+  const [trendLoading, setTrendLoading] = useState(false)
 
   useEffect(() => {
     apiFetch('/dashboard-multi/summary')
@@ -92,6 +107,31 @@ const DashboardMulti = () => {
     loadKpis()
   }, [endDate, selectedTenant, startDate, user])
 
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadTrends = async () => {
+      setTrendLoading(true)
+      setTrendError(null)
+
+      try {
+        const response = await apiFetch(
+          buildTrendsPath({
+            tenantId: selectedTenant,
+          }),
+        )
+        setTrends(response)
+      } catch {
+        setTrendError('No se pudieron cargar las tendencias.')
+      } finally {
+        setTrendLoading(false)
+      }
+    }
+
+    loadTrends()
+  }, [selectedTenant, user])
+
   if (error && !data) {
     return <div className="panel error">{error}</div>
   }
@@ -107,6 +147,10 @@ const DashboardMulti = () => {
   const consumptionValue = kpis?.display_consumption || 0
   const consumptionDecimals = kpis?.energy_unit === 'MWh' ? 2 : 0
   const kpiPending = kpiLoading || !kpis
+  const hourlyTrend = trends?.last_24h?.points || []
+  const weeklyTrend = trends?.weekly?.points || []
+  const trendUnit = trends?.energy_unit || kpis?.energy_unit || 'kWh'
+  const trendPending = trendLoading || !trends
 
   return (
     <div className="page">
@@ -149,6 +193,7 @@ const DashboardMulti = () => {
       </section>
 
       {kpiError && <div className="panel error">{kpiError}</div>}
+      {trendError && <div className="panel error">{trendError}</div>}
 
       <section className="kpi-grid">
         <div className="kpi">
@@ -202,6 +247,117 @@ const DashboardMulti = () => {
                   kpis?.period?.end_date || 'Fin'
                 }`}
           </span>
+        </div>
+      </section>
+
+      <section className="grid-2">
+        <div className="panel">
+          <div className="panel-header">
+            <div>
+              <h3>Tendencia 24h</h3>
+              <p className="panel-subtitle">
+                {trendPending
+                  ? '...'
+                  : `${formatNumber(
+                      hourlyTrend.filter((point) => point.consumption_kwh !== null)
+                        .length,
+                    )} horas disponibles`}
+              </p>
+            </div>
+            <span className="app-chip app-chip-muted">{trendUnit}</span>
+          </div>
+          <Plot
+            data={[
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                x: hourlyTrend.map((point) => point.timestamp),
+                y: hourlyTrend.map((point) =>
+                  getSeriesValue(point.display_consumption),
+                ),
+                line: { color: '#1f77b4', width: 3 },
+                marker: { color: '#0c323c', size: 6 },
+                hovertemplate: `%{x|%d/%m %H:%M}<br>%{y:.2f} ${trendUnit}<extra></extra>`,
+                connectgaps: false,
+              },
+            ]}
+            layout={{
+              margin: { l: 54, r: 18, t: 10, b: 48 },
+              height: 320,
+              paper_bgcolor: 'transparent',
+              plot_bgcolor: 'transparent',
+              font: { color: '#0c323c' },
+              xaxis: { gridcolor: '#edf2f3' },
+              yaxis: {
+                gridcolor: '#edf2f3',
+                title: { text: trendUnit },
+              },
+            }}
+            config={{ responsive: true }}
+            style={{ width: '100%' }}
+          />
+        </div>
+        <div className="panel">
+          <div className="panel-header">
+            <div>
+              <h3>Semana actual vs anterior</h3>
+              <p className="panel-subtitle">
+                {trendPending
+                  ? '...'
+                  : `${trends.weekly.current_week_start} - ${trends.weekly.current_week_end}`}
+              </p>
+            </div>
+            <span className="app-chip app-chip-muted">{trendUnit}</span>
+          </div>
+          <Plot
+            data={[
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: 'Semana actual',
+                x: weeklyTrend.map((point) => point.label),
+                y: weeklyTrend.map((point) =>
+                  getSeriesValue(point.current_display_consumption),
+                ),
+                customdata: weeklyTrend.map((point) => point.current_date),
+                line: { color: '#b9ce0e', width: 3 },
+                marker: { color: '#b9ce0e', size: 8 },
+                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                  `${trendUnit}<extra>Actual</extra>`,
+                connectgaps: false,
+              },
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: 'Semana anterior',
+                x: weeklyTrend.map((point) => point.label),
+                y: weeklyTrend.map((point) =>
+                  getSeriesValue(point.previous_display_consumption),
+                ),
+                customdata: weeklyTrend.map((point) => point.previous_date),
+                line: { color: '#e18222', width: 3, dash: 'dot' },
+                marker: { color: '#e18222', size: 8 },
+                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                  `${trendUnit}<extra>Anterior</extra>`,
+                connectgaps: false,
+              },
+            ]}
+            layout={{
+              margin: { l: 54, r: 18, t: 10, b: 44 },
+              height: 320,
+              paper_bgcolor: 'transparent',
+              plot_bgcolor: 'transparent',
+              font: { color: '#0c323c' },
+              legend: { orientation: 'h', y: -0.2 },
+              xaxis: { gridcolor: '#edf2f3' },
+              yaxis: {
+                gridcolor: '#edf2f3',
+                title: { text: trendUnit },
+              },
+            }}
+            config={{ responsive: true }}
+            style={{ width: '100%' }}
+          />
         </div>
       </section>
 
