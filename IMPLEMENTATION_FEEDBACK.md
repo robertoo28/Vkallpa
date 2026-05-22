@@ -67,3 +67,12 @@ debugging notes.
 - Action next time: Check `git status --short --branch` before staging. Stage
   only files related to the current story, and call out pre-existing untracked
   files in the delivery summary when relevant.
+
+### 2026-05-22 - KAN-22 - Frontend verification hygiene
+- Context: Existing local services were already bound to the usual ports and
+  served stale code, and Vite generated `frontend/.vite/` during manual checks.
+- Feedback: Manual verification can accidentally hit an old backend or make
+  ESLint scan generated Vite cache files.
+- Action next time: Start story-specific verification servers on alternate
+  ports when needed, point the frontend explicitly at that API, and remove
+  `frontend/.vite/` before running frontend lint.
