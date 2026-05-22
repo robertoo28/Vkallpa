@@ -775,6 +775,179 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     assert date_range.json() == {"min_date": "2024-01-01", "max_date": "2024-01-01"}
 
 
+def test_analytics_kpis_use_tenant_config_and_period(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "kpi-tenant",
+            "name": "KPI Tenant",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "kpi-admin@example.com",
+            "admin_full_name": "KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    config = client.patch(
+        "/api/v1/tenants/kpi-tenant/config",
+        headers=admin_headers,
+        json={
+            "energy": {
+                "tariff_per_kwh": 0.2,
+                "carbon_factor_kg_per_kwh": 0.5,
+                "energy_unit": "MWh",
+            }
+        },
+    )
+    assert config.status_code == 200, config.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "kpi-tenant",
+            building_id="kpi-building",
+        ),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "kpi-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-02",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+
+    company_admin = login(client, "kpi-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected_total = sum(
+        float(doc["energy_kwh"])
+        for doc in get_energy_data_collection().find(
+            {
+                "tenant_id": "kpi-tenant",
+                "building_id": "kpi-building",
+                "measure_type": "daily_consumption",
+            }
+        )
+        if doc["timestamp"].date().isoformat() == "2024-01-01"
+    )
+    assert payload["source"] == "enedis_mock"
+    assert payload["period"] == {
+        "start_date": "2024-01-01",
+        "end_date": "2024-01-01",
+    }
+    assert payload["energy_unit"] == "MWh"
+    assert payload["building_count"] == 1
+    assert payload["total_consumption_kwh"] == pytest.approx(expected_total)
+    assert payload["display_consumption"] == pytest.approx(expected_total / 1000)
+    assert payload["estimated_cost"] == pytest.approx(expected_total * 0.2)
+    assert payload["carbon_tco2e"] == pytest.approx(expected_total * 0.5 / 1000)
+
+    two_day_response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-02",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert two_day_response.status_code == 200, two_day_response.text
+    assert (
+        two_day_response.json()["total_consumption_kwh"]
+        > payload["total_consumption_kwh"]
+    )
+
+
+def test_analytics_kpis_rejects_cross_tenant_access(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    own_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "own-kpi",
+            "name": "Own KPI",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "own-kpi-admin@example.com",
+            "admin_full_name": "Own KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert own_tenant.status_code == 201, own_tenant.text
+
+    other_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "other-kpi",
+            "name": "Other KPI",
+            "allowed_building_ids": ["beta.xlsx"],
+            "admin_username": "other-kpi-admin@example.com",
+            "admin_full_name": "Other KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert other_tenant.status_code == 201, other_tenant.text
+
+    company_admin = login(client, "own-kpi-admin@example.com", "secret1")
+    forbidden = client.get(
+        "/api/v1/analytics/kpis?tenant_id=other-kpi",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert forbidden.status_code == 403
+
+
+def test_analytics_kpis_falls_back_to_repository_data(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "repo-kpi",
+            "name": "Repository KPI",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "repo-kpi-admin@example.com",
+            "admin_full_name": "Repository KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    company_admin = login(client, "repo-kpi-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["source"] == "repository"
+    assert payload["total_consumption_kwh"] == pytest.approx(24.0)
+    assert payload["estimated_cost"] == pytest.approx(2.88)
+    assert payload["carbon_tco2e"] == pytest.approx(0.006)
+
+
 def test_enedis_sync_requires_active_authorization(client: TestClient) -> None:
     admin = login(client, "admin", "admin")
     admin_headers = auth_headers(admin["access_token"])

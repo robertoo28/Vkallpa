@@ -291,11 +291,23 @@ a {
   border-radius: 14px;
   padding: 14px;
   box-shadow: var(--shadow);
+  display: grid;
+  gap: 6px;
 }
 
 .kpi strong {
   font-size: 20px;
   color: var(--teal);
+}
+
+.kpi p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.kpi-meta {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .grid-3 {
