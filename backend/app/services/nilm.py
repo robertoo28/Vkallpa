@@ -1,22 +1,12 @@
 from __future__ import annotations
 
-from typing import Dict
+from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 class FakeNILMAlgorithm:
@@ -36,7 +26,8 @@ class FakeNILMAlgorithm:
 
     def decompose_signal(
         self, df: pd.DataFrame, aggregation: str
-    ) -> tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], pd.Series]:
+    ) -> tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], Any]:
+        frame = as_any(df)
         resample_map = {
             "Heure": "H",
             "Jour": "D",
@@ -44,15 +35,17 @@ class FakeNILMAlgorithm:
             "Mois": "M",
         }
         freq = resample_map.get(aggregation, "D")
-        resampled = df.resample(freq).agg(
-            {
-                "Energie_periode_kWh": "sum",
-                "Puissance_moyenne_kW": "mean",
-            }
+        resampled = as_any(
+            frame.resample(freq).agg(
+                {
+                    "Energie_periode_kWh": "sum",
+                    "Puissance_moyenne_kW": "mean",
+                }
+            )
         )
 
-        total_energy = resampled["Energie_periode_kWh"].fillna(0)
-        timestamps = total_energy.index
+        total_energy = as_any(resampled["Energie_periode_kWh"].fillna(0))
+        timestamps = as_any(total_energy.index)
 
         decomposed_raw: Dict[str, np.ndarray] = {}
         confidence_intervals: Dict[str, np.ndarray] = {}
@@ -73,10 +66,10 @@ class FakeNILMAlgorithm:
             sum_components += values
 
         decomposed: Dict[str, np.ndarray] = {}
-        total_array = total_energy.to_numpy()
+        total_array = as_any(total_energy.to_numpy())
         for component, values in decomposed_raw.items():
-            normalized = np.where(
-                sum_components > 0, values * (total_array / sum_components), 0
+            normalized = as_any(
+                np.where(sum_components > 0, values * (total_array / sum_components), 0)
             )
             normalized = np.minimum(normalized, total_array)
             decomposed[component] = normalized
@@ -232,7 +225,7 @@ def build_nilm(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
@@ -258,6 +251,7 @@ def build_nilm(
     decomposed, confidence, total_energy = nilm.decompose_signal(
         filtered_df, aggregation
     )
+    total_energy = as_any(total_energy)
 
     total_series = [
         {"timestamp": idx.isoformat(), "value": float(val)}
@@ -266,7 +260,7 @@ def build_nilm(
 
     reconstruction = np.zeros(len(total_energy))
     components_payload = []
-    component_totals = {}
+    component_totals: Dict[str, float] = {}
 
     for name, values in decomposed.items():
         reconstruction += values
@@ -309,7 +303,9 @@ def build_nilm(
 
     primary_component = None
     if component_totals:
-        primary_component = max(component_totals, key=component_totals.get)
+        primary_component = max(
+            component_totals, key=lambda name: component_totals[name]
+        )
 
     stats = {
         "total_energy_kwh": total_real,

@@ -38,6 +38,7 @@ from ..core.mongo import (
 from ..core.security import hash_password, verify_password
 from ..core.settings import settings
 from ..services.data_repository import AzureDataError, DataRepository
+from ..services.email_delivery import EMAIL_STATUS_QUEUED, deliver_email_if_enabled
 
 TenantConfig = dict[str, dict[str, Any]]
 TenantConfigChanges = dict[str, dict[str, dict[str, Any]]]
@@ -649,16 +650,20 @@ def _queue_email(
     metadata: dict[str, Any],
 ) -> None:
     email_outbox = get_email_outbox_collection()
-    email_outbox.insert_one(
+    now = _utcnow()
+    result = email_outbox.insert_one(
         {
             "recipient": recipient,
             "subject": subject,
             "body": body,
             "metadata": metadata,
-            "status": "queued",
-            "created_at": _utcnow(),
+            "status": EMAIL_STATUS_QUEUED,
+            "attempts": 0,
+            "created_at": now,
+            "updated_at": now,
         }
     )
+    deliver_email_if_enabled(result.inserted_id)
 
 
 def _queue_user_invitation(

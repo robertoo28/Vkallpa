@@ -28,6 +28,7 @@ from ..services.enedis_mock import (
     sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
+from ..services.pandas_helpers import as_any
 from .schemas import (
     DataSourceConfigRequest,
     DataSourceFieldMapping,
@@ -372,7 +373,9 @@ def _validate_column_values(
     timestamp_column = mapping.get("timestamp")
     if timestamp_column is not None and timestamp_column in df.columns:
         series = df[timestamp_column].dropna()
-        invalid_count = int(pd.to_datetime(series, errors="coerce").isna().sum())
+        invalid_count = int(
+            as_any(pd.to_datetime(series, errors="coerce")).isna().sum()
+        )
         if invalid_count:
             errors.append(
                 {
@@ -388,8 +391,7 @@ def _validate_column_values(
         if column is None or column not in df.columns:
             continue
         series = df[column].dropna()
-        numeric_series = pd.Series(pd.to_numeric(series, errors="coerce"))
-        invalid_count = int(numeric_series.isna().sum())
+        invalid_count = int(as_any(pd.to_numeric(series, errors="coerce")).isna().sum())
         if invalid_count:
             errors.append(
                 {

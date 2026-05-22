@@ -1,5 +1,6 @@
 import io
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
 import mongomock
 import pandas as pd
@@ -1508,3 +1509,74 @@ def test_password_reset_flow_uses_one_time_token(client: TestClient):
         json={"token": reset_token, "password": "another-secret"},
     )
     assert reused.status_code == 400
+
+
+def test_password_reset_sends_email_when_smtp_enabled(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent_messages: list[EmailMessage] = []
+
+    class FakeSmtp:
+        def __init__(self, host: str, port: int, timeout: float) -> None:
+            assert host == "mailpit"
+            assert port == 1025
+            assert timeout == 10.0
+
+        def __enter__(self) -> "FakeSmtp":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def send_message(self, message: EmailMessage) -> None:
+            sent_messages.append(message)
+
+    monkeypatch.setattr(settings, "smtp_enabled", True)
+    monkeypatch.setattr(settings, "smtp_host", "mailpit")
+    monkeypatch.setattr(settings, "smtp_port", 1025)
+    monkeypatch.setattr(settings, "smtp_from_email", "no-reply@vkallpa.local")
+    monkeypatch.setattr(
+        "backend.app.services.email_delivery.smtplib.SMTP",
+        FakeSmtp,
+    )
+
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "smtp-reset-tenant",
+            "name": "SMTP Reset Tenant",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "smtp-reset-admin@example.com",
+            "admin_full_name": "SMTP Reset Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    request = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": "smtp-reset-admin@example.com"},
+    )
+    assert request.status_code == 200, request.text
+
+    assert len(sent_messages) == 1
+    sent_message = sent_messages[0]
+    assert sent_message["From"] == "no-reply@vkallpa.local"
+    assert sent_message["To"] == "smtp-reset-admin@example.com"
+    assert sent_message["Subject"] == "Recuperacion de contrasena V-Kallpa"
+    assert "/login?reset_token=" in sent_message.get_content()
+
+    reset_email = get_email_outbox_collection().find_one(
+        {
+            "recipient": "smtp-reset-admin@example.com",
+            "metadata.type": "password_reset",
+        }
+    )
+    assert reset_email is not None
+    assert reset_email["status"] == "sent"
+    assert reset_email["attempts"] == 1
+    assert reset_email["sent_at"] is not None

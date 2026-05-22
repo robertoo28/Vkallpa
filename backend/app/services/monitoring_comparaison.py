@@ -3,21 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Dict, List, Tuple
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 def _load_data(repo: DataRepository, blob_name: str) -> pd.DataFrame:
@@ -26,19 +15,20 @@ def _load_data(repo: DataRepository, blob_name: str) -> pd.DataFrame:
         raise AzureDataError("Missing Date column")
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    return _replace_outliers_with_mean(df)
+    return as_any(replace_outliers_with_mean(df))
 
 
 def detect_time_interval(df: pd.DataFrame) -> Tuple[pd.Timedelta, str]:
     if df.empty or len(df) < 2:
-        return pd.Timedelta(minutes=5), "5min (defaut)"
+        return as_any(pd.Timedelta(minutes=5)), "5min (defaut)"
+    frame = as_any(df)
 
-    time_diffs = df.index.to_series().diff().dropna()
-    time_diffs = time_diffs[time_diffs <= pd.Timedelta(hours=2)]
+    time_diffs = as_any(frame.index.to_series().diff().dropna())
+    time_diffs = as_any(time_diffs[time_diffs <= pd.Timedelta(hours=2)])
     if time_diffs.empty:
-        return pd.Timedelta(minutes=5), "5min (defaut)"
+        return as_any(pd.Timedelta(minutes=5)), "5min (defaut)"
 
-    median_interval = time_diffs.median()
+    median_interval = as_any(pd.Timedelta(time_diffs.median()))
     total_seconds = median_interval.total_seconds()
     if total_seconds < 60:
         desc = f"{int(total_seconds)}sec"
@@ -54,12 +44,13 @@ def fill_missing_data(
 ) -> pd.DataFrame:
     if df.empty:
         return df
-    start_time = df.index.min()
-    end_time = df.index.max()
+    frame = as_any(df)
+    start_time = frame.index.min()
+    end_time = frame.index.max()
     complete_index = pd.date_range(
         start=start_time, end=end_time, freq=expected_interval
     )
-    df_complete = df.reindex(complete_index)
+    df_complete = frame.reindex(complete_index)
     df_complete["is_missing"] = df_complete["Puissance_moyenne_kW"].isna()
     df_complete["Puissance_moyenne_kW"] = df_complete[
         "Puissance_moyenne_kW"
@@ -73,7 +64,7 @@ def fill_missing_data(
 def load_daily_data(
     repo: DataRepository, blob_name: str, selected_date: str
 ) -> pd.DataFrame:
-    df = _load_data(repo, blob_name)
+    df = as_any(_load_data(repo, blob_name))
     if df.empty:
         return pd.DataFrame()
     start_datetime = pd.to_datetime(selected_date)
@@ -82,7 +73,7 @@ def load_daily_data(
 
 
 def get_date_range(repo: DataRepository, blob_name: str) -> Tuple[str, str]:
-    df = _load_data(repo, blob_name)
+    df = as_any(_load_data(repo, blob_name))
     if df.empty:
         today = datetime.utcnow().date().isoformat()
         return today, today
@@ -130,7 +121,7 @@ def build_comparaison_puissance(
     total_interpolated = 0
 
     for date, df in processed.items():
-        df_plot = df.copy()
+        df_plot = as_any(df.copy())
         df_plot["heure_str"] = df_plot.index.strftime("%H:%M")
         df_plot["heure_float"] = df_plot.index.hour + df_plot.index.minute / 60.0
 

@@ -6,6 +6,8 @@ from typing import Dict, List
 import pandas as pd
 
 from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, numeric_sum
+from .parent_mapping import build_parent_mapping
 
 
 def _normalize(text: str) -> str:
@@ -14,35 +16,6 @@ def _normalize(text: str) -> str:
     normalized = unicodedata.normalize("NFKD", text)
     normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     return " ".join(normalized.lower().split())
-
-
-def _build_parent_mapping() -> Dict[str, str]:
-    return {
-        "Compteur electrique chauffage armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ventilation armoire CVC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique ascenseur AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure CTA AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique CVC unite exterieure VDI AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur (fictif) RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+1.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Centrale de mesure TD R+2.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "UO Compteur electrique photovoltaique AGBT RDC.xlsx": "UO Centrale de mesure AGBT.xlsx",
-        "Compteur electrique eclairage AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique PC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique CVC AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS AGBT RDC.xlsx": "UO Compteur (fictif) RDC.xlsx",
-        "Compteur electrique ballon ECS TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique eclairage TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique PCFM TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique CVC TD R+1.xlsx": "UO Centrale de mesure TD R+1.xlsx",
-        "Compteur electrique ballon ECS TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique eclairage TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique PCFM TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite exterieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur electrique unite interieure studio TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "UO Compteur electrique CVC TD R+2.xlsx": "UO Centrale de mesure TD R+2.xlsx",
-        "Compteur energie thermique CTA double flux.xlsx": "UO Compteur energie thermique sous-station.xlsx",
-    }
 
 
 def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
@@ -57,9 +30,7 @@ def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
             continue
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
-        annual = float(
-            pd.to_numeric(df_monthly["Energie_periode_kWh"], errors="coerce").sum()
-        )
+        annual = numeric_sum(df_monthly["Energie_periode_kWh"])
         file_data[blob] = annual
     return file_data
 
@@ -181,7 +152,7 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
             "summary": {},
         }
 
-    parent_mapping = _build_parent_mapping()
+    parent_mapping = build_parent_mapping()
     main_counters = _get_main_counters_only(file_data, parent_mapping)
 
     data_analysis: List[Dict[str, object]] = []
@@ -198,7 +169,7 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
             }
         )
 
-    df = pd.DataFrame(data_analysis)
+    df = as_any(pd.DataFrame(data_analysis))
 
     total_kwh = float(df["consommation_kwh"].sum())
     total_electric = float(df[df["fluide"] == "Electricite"]["consommation_kwh"].sum())

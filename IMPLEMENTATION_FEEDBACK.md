@@ -86,3 +86,12 @@ debugging notes.
   story-scoped backend/frontend pair and drive local Chrome through the debug
   protocol to verify login, route rendering, chart counts, and desktop/mobile
   layout.
+
+### 2026-05-22 - KAN-24 - Mailpit verification
+- Context: Merge verification needed to confirm that the local email server
+  still worked, but Docker services were not running initially.
+- Feedback: Email functionality needs a Mailpit smoke test, not just backend
+  unit coverage or an open SMTP port.
+- Action next time: Start `docker compose up -d mailpit`, confirm port `1025`
+  and UI/API port `8025`, then send one SMTP smoke message and verify it
+  appears in Mailpit before delivery.

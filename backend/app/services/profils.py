@@ -2,21 +2,10 @@ from __future__ import annotations
 
 from typing import Dict
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 def build_profils(
@@ -31,7 +20,7 @@ def build_profils(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()

@@ -4,21 +4,10 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 
 def _load_alarm_config() -> Dict[str, List[dict]]:
@@ -57,7 +46,7 @@ def build_puissance(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
@@ -75,16 +64,17 @@ def build_puissance(
         }
 
     # Daily stats: max power and peak time
-    def _daily_peak(x: pd.DataFrame) -> pd.Series:
-        if x.empty:
+    def _daily_peak(x: object) -> pd.Series:
+        frame = as_any(x)
+        if frame.empty:
             return pd.Series({"Puissance_Max": 0.0, "Heure_Pic": None})
-        max_val = x["Puissance_moyenne_kW"].max()
+        max_val = frame["Puissance_moyenne_kW"].max()
         if max_val <= 0:
             return pd.Series({"Puissance_Max": 0.0, "Heure_Pic": None})
-        idx = x["Puissance_moyenne_kW"].idxmax()
+        idx = frame["Puissance_moyenne_kW"].idxmax()
         return pd.Series({"Puissance_Max": float(max_val), "Heure_Pic": idx.time()})
 
-    daily_stats = df.groupby(pd.Grouper(freq="D")).apply(_daily_peak).dropna()
+    daily_stats = as_any(df.groupby(pd.Grouper(freq="D")).apply(_daily_peak).dropna())
     filtered_data = daily_stats[daily_stats["Puissance_Max"] > 0]
 
     threshold_kw = _get_threshold_for_building(blob_name)
@@ -138,7 +128,7 @@ def build_puissance(
     max_power = float(filtered_data["Puissance_Max"].max()) if total_days > 0 else 0.0
     max_date = None
     if total_days > 0:
-        max_idx = filtered_data["Puissance_Max"].idxmax()
+        max_idx = as_any(filtered_data["Puissance_Max"].idxmax())
         max_date = max_idx.date().isoformat()
 
     # Most common peak hour
@@ -149,7 +139,7 @@ def build_puissance(
     ]
     most_common_hour = None
     if hours:
-        most_common_hour = int(pd.Series(hours).mode()[0])
+        most_common_hour = int(as_any(pd.Series(hours).mode())[0])
 
     conformity_rate = (
         float(((total_days - alerts_count) / total_days) * 100)

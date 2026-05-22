@@ -2,23 +2,12 @@ from __future__ import annotations
 
 from typing import Dict
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 EURO_PER_KWH = 0.17
-
-
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-    return df_cleaned
 
 
 def _load_data(repo: DataRepository, blob_name: str) -> pd.DataFrame:
@@ -27,7 +16,7 @@ def _load_data(repo: DataRepository, blob_name: str) -> pd.DataFrame:
         raise AzureDataError("Missing Date column")
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    return _replace_outliers_with_mean(df)
+    return as_any(replace_outliers_with_mean(df))
 
 
 def _calculate_metrics(
@@ -37,28 +26,38 @@ def _calculate_metrics(
     name_b: str,
     metric_column: str,
 ) -> Dict[str, object]:
-    total_a = float(period_a[metric_column].sum())
-    total_b = float(period_b[metric_column].sum())
+    period_a_frame = as_any(period_a)
+    period_b_frame = as_any(period_b)
+    total_a = float(period_a_frame[metric_column].sum())
+    total_b = float(period_b_frame[metric_column].sum())
     evolution_pct = ((total_b - total_a) / total_a * 100) if total_a > 0 else 0.0
 
-    avg_daily_a = float(period_a.resample("D").sum()[metric_column].mean())
-    avg_daily_b = float(period_b.resample("D").sum()[metric_column].mean())
+    avg_daily_a = float(period_a_frame.resample("D").sum()[metric_column].mean())
+    avg_daily_b = float(period_b_frame.resample("D").sum()[metric_column].mean())
     avg_evolution_pct = (
         ((avg_daily_b - avg_daily_a) / avg_daily_a * 100) if avg_daily_a > 0 else 0.0
     )
 
-    max_a = float(period_a[metric_column].max())
-    max_b = float(period_b[metric_column].max())
+    max_a = float(period_a_frame[metric_column].max())
+    max_b = float(period_b_frame[metric_column].max())
     max_evolution_pct = ((max_b - max_a) / max_a * 100) if max_a > 0 else 0.0
 
     cv_a = (
-        (period_a[metric_column].std() / period_a[metric_column].mean() * 100)
-        if period_a[metric_column].mean() > 0
+        (
+            period_a_frame[metric_column].std()
+            / period_a_frame[metric_column].mean()
+            * 100
+        )
+        if period_a_frame[metric_column].mean() > 0
         else 0.0
     )
     cv_b = (
-        (period_b[metric_column].std() / period_b[metric_column].mean() * 100)
-        if period_b[metric_column].mean() > 0
+        (
+            period_b_frame[metric_column].std()
+            / period_b_frame[metric_column].mean()
+            * 100
+        )
+        if period_b_frame[metric_column].mean() > 0
         else 0.0
     )
 
@@ -78,8 +77,8 @@ def _calculate_metrics(
         "max_evolution_pct": max_evolution_pct,
         "coefficient_variation": [cv_a, cv_b],
         "nb_days": [
-            int(len(period_a.resample("D").sum())),
-            int(len(period_b.resample("D").sum())),
+            int(len(period_a_frame.resample("D").sum())),
+            int(len(period_b_frame.resample("D").sum())),
         ],
         "euro_variation": euro_variation,
         "euro_variation_daily": euro_variation_daily,
@@ -98,6 +97,7 @@ def build_comparaison_periode(
     exclude_weekends: bool,
 ) -> Dict[str, object]:
     df = _load_data(repo, blob_name)
+    df = as_any(df)
 
     period_a = df.loc[str(start_a) : str(end_a)]
     period_b = df.loc[str(start_b) : str(end_b)]

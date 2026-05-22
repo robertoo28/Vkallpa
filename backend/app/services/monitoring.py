@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import Dict, List
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .data_repository import AzureDataError, DataRepository
+from .pandas_helpers import as_any, replace_outliers_with_mean
 
 VACANCES = [
     ("20/12/2020", "3/1/2021"),
@@ -54,18 +53,6 @@ VACANCES = [
 ]
 
 
-def _replace_outliers_with_mean(df: pd.DataFrame, threshold: int = 50) -> pd.DataFrame:
-    df_cleaned = df.copy()
-    numeric_cols = df_cleaned.select_dtypes(include=[np.number]).columns
-
-    for col in numeric_cols:
-        col_mean = df_cleaned[col].mean()
-        z_scores = np.abs(stats.zscore(df_cleaned[col]))
-        df_cleaned[col] = df_cleaned[col].mask(z_scores > threshold, col_mean)
-
-    return df_cleaned
-
-
 def _prepare_vacances_df() -> pd.DataFrame:
     vacances_df = pd.DataFrame(VACANCES, columns=["start", "end"])
     vacances_df["start"] = pd.to_datetime(vacances_df["start"], dayfirst=True)
@@ -78,13 +65,14 @@ def _vacances_in_range(
 ) -> List[Dict[str, str]]:
     if filtered_df.empty:
         return []
+    filtered_df = as_any(filtered_df)
     vacances_df = _prepare_vacances_df()
     start_dt = pd.to_datetime(start_date)
     end_dt = pd.to_datetime(end_date)
 
-    vacances_filtrees = vacances_df[
-        (vacances_df["end"] >= start_dt) & (vacances_df["start"] <= end_dt)
-    ]
+    vacances_filtrees = as_any(
+        vacances_df[(vacances_df["end"] >= start_dt) & (vacances_df["start"] <= end_dt)]
+    )
 
     intervals: List[Dict[str, str]] = []
     for _, row in vacances_filtrees.iterrows():
@@ -117,12 +105,12 @@ def build_monitoring_graphs(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
-    start_date = start_date or min_date
-    end_date = end_date or max_date
+    start_date = str(start_date or min_date)
+    end_date = str(end_date or max_date)
 
     filtered_df = df.loc[str(start_date) : str(end_date)]
     if filtered_df.empty:
@@ -197,7 +185,7 @@ def build_monitoring_heatmap(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
@@ -281,7 +269,7 @@ def build_monitoring_calendar(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
@@ -333,7 +321,7 @@ def build_monitoring_boxplots(
 
     df["Date"] = pd.to_datetime(df["Date"])
     df.set_index("Date", inplace=True)
-    df = _replace_outliers_with_mean(df)
+    df = as_any(replace_outliers_with_mean(df))
 
     min_date = df.index.min().date().isoformat()
     max_date = df.index.max().date().isoformat()
@@ -391,7 +379,7 @@ def build_monitoring_boxplots(
             cleaned_data.append(cleaned_day_data)
 
     if cleaned_data:
-        daily_consumption_df = pd.concat(cleaned_data)
+        daily_consumption_df = as_any(pd.concat(cleaned_data))
 
     series: Dict[str, List[float]] = {}
     for day in days_order:
