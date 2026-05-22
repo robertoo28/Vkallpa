@@ -11,6 +11,7 @@ from ..core.constants import ROLE_VKALLPA_ADMIN
 from ..core.security import ACCESS_TOKEN_TYPE, REFRESH_TOKEN_TYPE
 from ..core.settings import settings
 from ..services.data_repository import DataRepository, ScopedDataRepository, get_repo
+from ..services.enedis_mock import EnedisMongoRepository, tenant_uses_enedis
 from .service import CurrentUserContext, get_current_user_context
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -120,7 +121,14 @@ def require_module_access(module_key: str) -> Callable[..., CurrentUserContext]:
 def get_scoped_data_repository(
     current_user: CurrentUserContext = Depends(get_current_user),
     repo: DataRepository = Depends(get_data_repository),
-) -> DataRepository | ScopedDataRepository:
+) -> DataRepository | ScopedDataRepository | EnedisMongoRepository:
+    if current_user.role != ROLE_VKALLPA_ADMIN and tenant_uses_enedis(
+        current_user.company_tenant_id
+    ):
+        return EnedisMongoRepository(
+            current_user.company_tenant_id or "",
+            current_user.effective_building_ids or [],
+        )
     if current_user.role == ROLE_VKALLPA_ADMIN:
         return repo
     return ScopedDataRepository(repo, current_user.effective_building_ids or [])

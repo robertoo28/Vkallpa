@@ -1,0 +1,658 @@
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Any, Literal
+
+import pandas as pd
+from bson import ObjectId
+from fastapi import HTTPException, status
+
+from ..auth.service import CurrentUserContext
+from ..core.constants import ROLE_COMPANY_ADMIN, ROLE_VKALLPA_ADMIN
+from ..core.mongo import (
+    get_companies_collection,
+    get_data_sources_collection,
+    get_enedis_authorizations_collection,
+    get_enedis_usage_points_collection,
+    get_energy_data_collection,
+    get_ingestion_runs_collection,
+    get_users_collection,
+    serialize_mongo_id,
+)
+from ..data_sources.schemas import EnedisUsagePointRequest, SyncFrequency
+from .data_repository import AzureDataError, BuildingAccessError
+
+ENEDIS_SOURCE_TYPE = "enedis_mock"
+LOAD_CURVE_MEASURE = "load_curve"
+DAILY_CONSUMPTION_MEASURE = "daily_consumption"
+MAX_POWER_MEASURE = "max_power"
+DEFAULT_INTERVAL_MINUTES = 30
+SyncTrigger = Literal["manual", "scheduled"]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _serialize_datetime(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat()
+
+
+def calculate_next_sync(
+    frequency: SyncFrequency,
+    from_dt: datetime | None = None,
+) -> datetime | None:
+    """Return the next mock SGE publication time for a tenant frequency."""
+    base = from_dt or _utcnow()
+    if frequency == "manual":
+        return None
+    if frequency == "daily":
+        return base + timedelta(days=1)
+    if frequency == "weekly":
+        return base + timedelta(days=7)
+    return base + timedelta(days=30)
+
+
+def tenant_uses_enedis(tenant_id: str | None) -> bool:
+    """Return whether a tenant has Enedis mock as its active data source."""
+    if not tenant_id:
+        return False
+    config = get_data_sources_collection().find_one({"tenant_id": tenant_id})
+    return bool(config and config.get("source_type") == ENEDIS_SOURCE_TYPE)
+
+
+def serialize_usage_point(doc: dict[str, Any]) -> dict[str, Any]:
+    """Serialize an Enedis usage point Mongo document."""
+    return {
+        "id": serialize_mongo_id(doc.get("_id")),
+        "tenant_id": doc["tenant_id"],
+        "prm": doc["prm"],
+        "building_id": doc["building_id"],
+        "label": doc["label"],
+        "authorization_status": doc.get("authorization_status", "active"),
+        "meter_type": doc.get("meter_type", "Linky"),
+        "segment": doc.get("segment", "C5"),
+        "subscribed_power_kva": float(doc.get("subscribed_power_kva", 36)),
+        "address": doc.get("address"),
+        "created_at": _serialize_datetime(doc.get("created_at")),
+        "updated_at": _serialize_datetime(doc.get("updated_at")),
+    }
+
+
+def list_usage_points(tenant_id: str) -> list[dict[str, Any]]:
+    """Return all Enedis usage points configured for a tenant."""
+    usage_points = get_enedis_usage_points_collection()
+    docs = usage_points.find({"tenant_id": tenant_id}).sort("label", 1)
+    return [serialize_usage_point(doc) for doc in docs]
+
+
+def _active_usage_point_docs(tenant_id: str) -> list[dict[str, Any]]:
+    usage_points = get_enedis_usage_points_collection()
+    return list(
+        usage_points.find(
+            {
+                "tenant_id": tenant_id,
+                "authorization_status": "active",
+            }
+        ).sort("label", 1)
+    )
+
+
+def _sync_company_buildings(tenant_id: str, building_ids: list[str]) -> None:
+    if not building_ids:
+        return
+
+    companies = get_companies_collection()
+    company = companies.find_one({"tenant_id": tenant_id})
+    if company is None:
+        return
+
+    current = list(company.get("allowed_building_ids", []))
+    updated = [*current]
+    for building_id in building_ids:
+        if building_id not in updated:
+            updated.append(building_id)
+
+    if updated == current:
+        return
+
+    now = _utcnow()
+    companies.update_one(
+        {"_id": company["_id"]},
+        {"$set": {"allowed_building_ids": updated, "updated_at": now}},
+    )
+    get_users_collection().update_many(
+        {"company_id": company["_id"], "role": ROLE_COMPANY_ADMIN, "deleted_at": None},
+        {"$set": {"allowed_building_ids": updated, "updated_at": now}},
+    )
+
+
+def upsert_usage_points(
+    tenant_id: str,
+    payload_usage_points: list[EnedisUsagePointRequest],
+) -> list[dict[str, Any]]:
+    """Persist Enedis mock usage points and matching authorizations."""
+    usage_points = get_enedis_usage_points_collection()
+    authorizations = get_enedis_authorizations_collection()
+    now = _utcnow()
+    seen_prms: set[str] = set()
+    building_ids: list[str] = []
+
+    for payload in payload_usage_points:
+        if payload.prm in seen_prms:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Duplicated PRM: {payload.prm}",
+            )
+        seen_prms.add(payload.prm)
+        if payload.building_id not in building_ids:
+            building_ids.append(payload.building_id)
+
+        usage_doc = {
+            "tenant_id": tenant_id,
+            "prm": payload.prm,
+            "building_id": payload.building_id,
+            "label": payload.label,
+            "authorization_status": payload.authorization_status,
+            "meter_type": payload.meter_type,
+            "segment": payload.segment,
+            "subscribed_power_kva": payload.subscribed_power_kva,
+            "address": payload.address,
+            "updated_at": now,
+        }
+        usage_points.update_one(
+            {"tenant_id": tenant_id, "prm": payload.prm},
+            {"$set": usage_doc, "$setOnInsert": {"created_at": now}},
+            upsert=True,
+        )
+
+        authorization_doc = {
+            "tenant_id": tenant_id,
+            "prm": payload.prm,
+            "status": payload.authorization_status,
+            "scopes": [
+                "daily_consumption",
+                "load_curve",
+                "max_power",
+                "contract",
+                "address",
+            ],
+            "consent_started_at": now
+            if payload.authorization_status == "active"
+            else None,
+            "consent_expires_at": now + timedelta(days=365)
+            if payload.authorization_status == "active"
+            else None,
+            "updated_at": now,
+        }
+        authorizations.update_one(
+            {"tenant_id": tenant_id, "prm": payload.prm},
+            {"$set": authorization_doc, "$setOnInsert": {"created_at": now}},
+            upsert=True,
+        )
+
+    if seen_prms:
+        usage_points.delete_many(
+            {"tenant_id": tenant_id, "prm": {"$nin": list(seen_prms)}}
+        )
+        authorizations.delete_many(
+            {"tenant_id": tenant_id, "prm": {"$nin": list(seen_prms)}}
+        )
+    else:
+        usage_points.delete_many({"tenant_id": tenant_id})
+        authorizations.delete_many({"tenant_id": tenant_id})
+
+    _sync_company_buildings(tenant_id, building_ids)
+    return list_usage_points(tenant_id)
+
+
+def _resolve_tenant_id(
+    actor: CurrentUserContext,
+    requested_tenant_id: str | None = None,
+) -> str:
+    if actor.role == ROLE_VKALLPA_ADMIN:
+        if not requested_tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="tenant_id is required",
+            )
+        company = get_companies_collection().find_one(
+            {"tenant_id": requested_tenant_id}
+        )
+        if company is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Tenant not found",
+            )
+        return requested_tenant_id
+
+    if actor.company_tenant_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current user is not associated with a tenant",
+        )
+    if requested_tenant_id and requested_tenant_id != actor.company_tenant_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    return actor.company_tenant_id
+
+
+def _parse_date(value: str | None, fallback: date) -> date:
+    if value is None:
+        return fallback
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Dates must use YYYY-MM-DD format",
+        ) from exc
+
+
+def _mock_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
+    subscribed = float(point.get("subscribed_power_kva") or 36)
+    hour_angle = (timestamp.hour + timestamp.minute / 60) / 24 * math.tau
+    daily_shape = 0.74 + 0.22 * math.sin(hour_angle - math.pi / 2)
+    workday_factor = 1.08 if timestamp.weekday() < 5 else 0.78
+    prm_factor = 1 + (int(point["prm"][-2:]) % 9) / 100
+    return max(0.05, subscribed * 0.42 * daily_shape * workday_factor * prm_factor)
+
+
+def _iter_load_curve_rows(
+    point: dict[str, Any],
+    start_date: date,
+    end_date: date,
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    current = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+    final = datetime.combine(
+        end_date + timedelta(days=1), time.min, tzinfo=timezone.utc
+    )
+    step = timedelta(minutes=DEFAULT_INTERVAL_MINUTES)
+
+    while current < final:
+        power_kw = _mock_power_kw(point, current)
+        rows.append(
+            {
+                "timestamp": current,
+                "energy_kwh": power_kw * DEFAULT_INTERVAL_MINUTES / 60,
+                "power_kw": power_kw,
+            }
+        )
+        current += step
+    return rows
+
+
+def _upsert_energy_doc(doc: dict[str, Any]) -> bool:
+    result = get_energy_data_collection().update_one(
+        {
+            "tenant_id": doc["tenant_id"],
+            "prm": doc["prm"],
+            "timestamp": doc["timestamp"],
+            "measure_type": doc["measure_type"],
+        },
+        {"$set": doc, "$setOnInsert": {"created_at": doc["updated_at"]}},
+        upsert=True,
+    )
+    return result.upserted_id is not None
+
+
+def _write_usage_point_energy(
+    tenant_id: str,
+    point: dict[str, Any],
+    start_date: date,
+    end_date: date,
+    run_id: ObjectId,
+) -> int:
+    records_loaded = 0
+    now = _utcnow()
+    rows = _iter_load_curve_rows(point, start_date, end_date)
+    common = {
+        "tenant_id": tenant_id,
+        "building_id": point["building_id"],
+        "site_id": point["building_id"],
+        "building_label": point["label"],
+        "prm": point["prm"],
+        "source": ENEDIS_SOURCE_TYPE,
+        "ingestion_run_id": run_id,
+        "interval_minutes": DEFAULT_INTERVAL_MINUTES,
+        "direction": "CONS",
+        "updated_at": now,
+    }
+
+    for row in rows:
+        if _upsert_energy_doc({**common, **row, "measure_type": LOAD_CURVE_MEASURE}):
+            records_loaded += 1
+
+    by_day: dict[date, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_day.setdefault(row["timestamp"].date(), []).append(row)
+
+    for day, day_rows in by_day.items():
+        timestamp = datetime.combine(day, time.min, tzinfo=timezone.utc)
+        total_energy = sum(float(row["energy_kwh"]) for row in day_rows)
+        max_power = max(float(row["power_kw"]) for row in day_rows)
+        if _upsert_energy_doc(
+            {
+                **common,
+                "timestamp": timestamp,
+                "measure_type": DAILY_CONSUMPTION_MEASURE,
+                "energy_kwh": total_energy,
+                "power_kw": max_power,
+            }
+        ):
+            records_loaded += 1
+        if _upsert_energy_doc(
+            {
+                **common,
+                "timestamp": timestamp,
+                "measure_type": MAX_POWER_MEASURE,
+                "energy_kwh": total_energy,
+                "power_kw": max_power,
+            }
+        ):
+            records_loaded += 1
+
+    return records_loaded
+
+
+def _build_sync_period(
+    start_date: str | None,
+    end_date: str | None,
+) -> tuple[date, date]:
+    yesterday = _utcnow().date() - timedelta(days=1)
+    period_start = _parse_date(start_date, yesterday)
+    period_end = _parse_date(end_date, period_start)
+    if period_end < period_start:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="end_date must be greater than or equal to start_date",
+        )
+    if period_start > yesterday:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enedis mock data is available up to yesterday",
+        )
+    if period_end > yesterday:
+        period_end = yesterday
+    return period_start, period_end
+
+
+def _insert_sync_run(
+    tenant_id: str,
+    config: dict[str, Any],
+    period_start: date,
+    period_end: date,
+    trigger: SyncTrigger,
+) -> ObjectId:
+    now = _utcnow()
+    run_doc = {
+        "tenant_id": tenant_id,
+        "source_type": ENEDIS_SOURCE_TYPE,
+        "trigger": trigger,
+        "frequency": config.get("sync_frequency", "daily"),
+        "period_start": period_start.isoformat(),
+        "period_end": period_end.isoformat(),
+        "status": "running",
+        "records_loaded": 0,
+        "errors": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+    return get_ingestion_runs_collection().insert_one(run_doc).inserted_id
+
+
+def _update_source_schedule(
+    tenant_id: str,
+    frequency: SyncFrequency,
+    updated_at: datetime,
+    *,
+    last_sync_at: datetime | None = None,
+) -> datetime | None:
+    next_sync_at = calculate_next_sync(frequency, updated_at)
+    update_doc: dict[str, Any] = {
+        "next_sync_at": next_sync_at,
+        "updated_at": updated_at,
+    }
+    if last_sync_at is not None:
+        update_doc["last_sync_at"] = last_sync_at
+
+    get_data_sources_collection().update_one(
+        {"tenant_id": tenant_id},
+        {"$set": update_doc},
+    )
+    return next_sync_at
+
+
+def _record_failed_sync_run(
+    tenant_id: str,
+    config: dict[str, Any],
+    period_start: date,
+    period_end: date,
+    trigger: SyncTrigger,
+    error: str,
+) -> None:
+    now = _utcnow()
+    frequency = config.get("sync_frequency", "daily")
+    get_ingestion_runs_collection().insert_one(
+        {
+            "tenant_id": tenant_id,
+            "source_type": ENEDIS_SOURCE_TYPE,
+            "trigger": trigger,
+            "frequency": frequency,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "status": "failed",
+            "records_loaded": 0,
+            "errors": [error],
+            "created_at": now,
+            "updated_at": now,
+            "completed_at": now,
+        }
+    )
+    _update_source_schedule(tenant_id, frequency, now)
+
+
+def sync_enedis_mock_for_tenant(
+    tenant_id: str,
+    start_date: str | None,
+    end_date: str | None,
+    trigger: SyncTrigger = "manual",
+) -> dict[str, Any]:
+    """Run an Enedis mock ingestion for one tenant."""
+    config = get_data_sources_collection().find_one({"tenant_id": tenant_id})
+    if not config or config.get("source_type") != ENEDIS_SOURCE_TYPE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tenant does not use Enedis mock",
+        )
+
+    period_start, period_end = _build_sync_period(start_date, end_date)
+    if config.get("connection_status") != "connected":
+        detail = "Enedis mock source is not connected"
+        _record_failed_sync_run(
+            tenant_id,
+            config,
+            period_start,
+            period_end,
+            trigger,
+            detail,
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    points = _active_usage_point_docs(tenant_id)
+    if not points:
+        detail = "At least one active Enedis authorization is required"
+        _record_failed_sync_run(
+            tenant_id,
+            config,
+            period_start,
+            period_end,
+            trigger,
+            detail,
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    frequency = config.get("sync_frequency", "daily")
+    runs = get_ingestion_runs_collection()
+    run_id = _insert_sync_run(tenant_id, config, period_start, period_end, trigger)
+
+    try:
+        records_loaded = sum(
+            _write_usage_point_energy(
+                tenant_id, point, period_start, period_end, run_id
+            )
+            for point in points
+        )
+    except Exception as exc:
+        completed_at = _utcnow()
+        runs.update_one(
+            {"_id": run_id},
+            {
+                "$set": {
+                    "status": "failed",
+                    "errors": [str(exc)],
+                    "updated_at": completed_at,
+                    "completed_at": completed_at,
+                }
+            },
+        )
+        _update_source_schedule(tenant_id, frequency, completed_at)
+        raise
+
+    completed_at = _utcnow()
+    runs.update_one(
+        {"_id": run_id},
+        {
+            "$set": {
+                "status": "completed",
+                "records_loaded": records_loaded,
+                "updated_at": completed_at,
+                "completed_at": completed_at,
+            }
+        },
+    )
+    next_sync_at = _update_source_schedule(
+        tenant_id,
+        frequency,
+        completed_at,
+        last_sync_at=completed_at,
+    )
+
+    return {
+        "ingestion_run_id": serialize_mongo_id(run_id),
+        "tenant_id": tenant_id,
+        "status": "completed",
+        "records_loaded": records_loaded,
+        "period_start": period_start.isoformat(),
+        "period_end": period_end.isoformat(),
+        "next_sync_at": _serialize_datetime(next_sync_at),
+    }
+
+
+def sync_enedis_mock(
+    actor: CurrentUserContext,
+    requested_tenant_id: str | None,
+    start_date: str | None,
+    end_date: str | None,
+) -> dict[str, Any]:
+    """Run a manual Enedis mock ingestion for one tenant."""
+    if actor.role not in {ROLE_VKALLPA_ADMIN, ROLE_COMPANY_ADMIN}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
+    tenant_id = _resolve_tenant_id(actor, requested_tenant_id)
+    return sync_enedis_mock_for_tenant(tenant_id, start_date, end_date)
+
+
+class EnedisMongoRepository:
+    """Repository adapter exposing Enedis Mongo data through the Excel interface."""
+
+    is_enedis_repo = True
+
+    def __init__(self, tenant_id: str, allowed_buildings: list[str] | None) -> None:
+        self._tenant_id = tenant_id
+        self._allowed_buildings = (
+            None if allowed_buildings is None else set(allowed_buildings)
+        )
+
+    def _assert_access(self, building_id: str) -> None:
+        if self._allowed_buildings is None:
+            return
+        if building_id not in self._allowed_buildings:
+            raise BuildingAccessError(f"Access denied for building {building_id}")
+
+    def _building_docs(self) -> list[dict[str, Any]]:
+        docs = _active_usage_point_docs(self._tenant_id)
+        if self._allowed_buildings is None:
+            return docs
+        return [doc for doc in docs if doc["building_id"] in self._allowed_buildings]
+
+    def list_blobs(self) -> list[str]:
+        buildings: list[str] = []
+        for doc in self._building_docs():
+            building_id = doc["building_id"]
+            if building_id not in buildings:
+                buildings.append(building_id)
+        return buildings
+
+    def get_building_label(self, building_id: str) -> str:
+        doc = get_enedis_usage_points_collection().find_one(
+            {"tenant_id": self._tenant_id, "building_id": building_id}
+        )
+        if doc is None:
+            return building_id
+        return str(doc.get("label") or building_id)
+
+    def download_blob_bytes(self, blob_name: str) -> bytes:
+        raise AzureDataError(f"Enedis mock does not expose blob {blob_name}")
+
+    def load_excel(self, blob_name: str, sheet_name: str) -> pd.DataFrame:
+        self._assert_access(blob_name)
+        docs = list(
+            get_energy_data_collection()
+            .find(
+                {
+                    "tenant_id": self._tenant_id,
+                    "building_id": blob_name,
+                    "measure_type": LOAD_CURVE_MEASURE,
+                }
+            )
+            .sort("timestamp", 1)
+        )
+        rows = [
+            {
+                "Date": doc["timestamp"],
+                "Energie_periode_kWh": float(doc.get("energy_kwh", 0)),
+                "Puissance_moyenne_kW": float(doc.get("power_kw", 0)),
+                "Batiment": doc.get("building_label") or blob_name,
+            }
+            for doc in docs
+        ]
+        return pd.DataFrame(
+            rows,
+            columns=[
+                "Date",
+                "Energie_periode_kWh",
+                "Puissance_moyenne_kW",
+                "Batiment",
+            ],
+        )
+
+    def get_date_range(self, blob_name: str) -> tuple[str, str]:
+        self._assert_access(blob_name)
+        collection = get_energy_data_collection()
+        query = {
+            "tenant_id": self._tenant_id,
+            "building_id": blob_name,
+            "measure_type": LOAD_CURVE_MEASURE,
+        }
+        first = collection.find_one(query, sort=[("timestamp", 1)])
+        last = collection.find_one(query, sort=[("timestamp", -1)])
+        if first is None or last is None:
+            raise AzureDataError("No Enedis mock data loaded for building")
+        return (
+            first["timestamp"].date().isoformat(),
+            last["timestamp"].date().isoformat(),
+        )

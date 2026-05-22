@@ -11,11 +11,15 @@ from jose import jwt
 from backend.app.auth.dependencies import get_data_repository
 from backend.app.core.mongo import (
     get_audit_logs_collection,
+    get_data_sources_collection,
     get_email_outbox_collection,
+    get_energy_data_collection,
+    get_ingestion_runs_collection,
     reset_database_state,
     set_test_database,
 )
 from backend.app.core.settings import settings
+from backend.app.data_sources.scheduler import run_due_scheduled_syncs
 from backend.app.main import app
 
 
@@ -478,6 +482,42 @@ def build_data_source_payload(
     }
 
 
+def build_enedis_source_payload(
+    tenant_id: str | None,
+    prm: str = "12345678901234",
+    building_id: str = "enedis-campus-a",
+    status: str = "active",
+) -> dict:
+    return {
+        "tenant_id": tenant_id,
+        "source_type": "enedis_mock",
+        "name": "Enedis mock SGE",
+        "container_name": None,
+        "blob_prefix": None,
+        "default_sheet_name": None,
+        "sync_frequency": "daily",
+        "connection_status": "connected",
+        "field_mapping": {
+            "timestamp": "Date",
+            "energy_kwh": "Energie_periode_kWh",
+            "power_kw": "Puissance_moyenne_kW",
+            "site": "Batiment",
+        },
+        "usage_points": [
+            {
+                "prm": prm,
+                "building_id": building_id,
+                "label": "Campus Enedis A",
+                "authorization_status": status,
+                "meter_type": "Linky",
+                "segment": "C5",
+                "subscribed_power_kva": 36,
+                "address": "1 Rue Enedis",
+            }
+        ],
+    }
+
+
 def test_data_source_config_is_associated_with_tenant(
     client: TestClient,
 ) -> None:
@@ -639,6 +679,549 @@ def test_data_source_files_and_preview_validation(client: TestClient) -> None:
             "invalid_count": None,
         }
     ]
+
+
+def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "name": "Enedis Tenant",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-admin@example.com",
+            "admin_full_name": "Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("enedis-tenant"),
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["source_type"] == "enedis_mock"
+    assert saved.json()["usage_points"][0]["prm"] == "12345678901234"
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-01",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+    sync_payload = sync.json()
+    assert sync_payload["records_loaded"] > 0
+
+    energy_count = get_energy_data_collection().count_documents(
+        {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+    )
+    assert energy_count == sync_payload["records_loaded"]
+    energy_doc = get_energy_data_collection().find_one(
+        {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+    )
+    assert energy_doc is not None
+    assert energy_doc["site_id"] == "enedis-campus-a"
+
+    history = client.get(
+        "/api/v1/data-sources/sync/history?tenant_id=enedis-tenant",
+        headers=admin_headers,
+    )
+    assert history.status_code == 200, history.text
+    history_item = history.json()["items"][0]
+    assert history_item["status"] == "completed"
+    assert history_item["trigger"] == "manual"
+    assert history_item["records_loaded"] == sync_payload["records_loaded"]
+
+    second_sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-01",
+        },
+    )
+    assert second_sync.status_code == 200, second_sync.text
+    assert second_sync.json()["records_loaded"] == 0
+    assert (
+        get_energy_data_collection().count_documents(
+            {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}
+        )
+        == energy_count
+    )
+
+    company_admin = login(client, "enedis-admin@example.com", "secret1")
+    company_admin_headers = auth_headers(company_admin["access_token"])
+
+    buildings = client.get("/api/v1/buildings", headers=company_admin_headers)
+    assert buildings.status_code == 200, buildings.text
+    assert buildings.json()["items"] == [
+        {"id": "enedis-campus-a", "label": "Campus Enedis A"}
+    ]
+
+    date_range = client.get(
+        "/api/v1/buildings/enedis-campus-a/range",
+        headers=company_admin_headers,
+    )
+    assert date_range.status_code == 200, date_range.text
+    assert date_range.json() == {"min_date": "2024-01-01", "max_date": "2024-01-01"}
+
+
+def test_analytics_kpis_use_tenant_config_and_period(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "kpi-tenant",
+            "name": "KPI Tenant",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "kpi-admin@example.com",
+            "admin_full_name": "KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    config = client.patch(
+        "/api/v1/tenants/kpi-tenant/config",
+        headers=admin_headers,
+        json={
+            "energy": {
+                "tariff_per_kwh": 0.2,
+                "carbon_factor_kg_per_kwh": 0.5,
+                "energy_unit": "MWh",
+            }
+        },
+    )
+    assert config.status_code == 200, config.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "kpi-tenant",
+            building_id="kpi-building",
+        ),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "kpi-tenant",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-02",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+
+    company_admin = login(client, "kpi-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected_total = sum(
+        float(doc["energy_kwh"])
+        for doc in get_energy_data_collection().find(
+            {
+                "tenant_id": "kpi-tenant",
+                "building_id": "kpi-building",
+                "measure_type": "daily_consumption",
+            }
+        )
+        if doc["timestamp"].date().isoformat() == "2024-01-01"
+    )
+    assert payload["source"] == "enedis_mock"
+    assert payload["period"] == {
+        "start_date": "2024-01-01",
+        "end_date": "2024-01-01",
+    }
+    assert payload["energy_unit"] == "MWh"
+    assert payload["building_count"] == 1
+    assert payload["total_consumption_kwh"] == pytest.approx(expected_total)
+    assert payload["display_consumption"] == pytest.approx(expected_total / 1000)
+    assert payload["estimated_cost"] == pytest.approx(expected_total * 0.2)
+    assert payload["carbon_tco2e"] == pytest.approx(expected_total * 0.5 / 1000)
+
+    two_day_response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-02",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert two_day_response.status_code == 200, two_day_response.text
+    assert (
+        two_day_response.json()["total_consumption_kwh"]
+        > payload["total_consumption_kwh"]
+    )
+
+
+def test_analytics_kpis_rejects_cross_tenant_access(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    own_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "own-kpi",
+            "name": "Own KPI",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "own-kpi-admin@example.com",
+            "admin_full_name": "Own KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert own_tenant.status_code == 201, own_tenant.text
+
+    other_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "other-kpi",
+            "name": "Other KPI",
+            "allowed_building_ids": ["beta.xlsx"],
+            "admin_username": "other-kpi-admin@example.com",
+            "admin_full_name": "Other KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert other_tenant.status_code == 201, other_tenant.text
+
+    company_admin = login(client, "own-kpi-admin@example.com", "secret1")
+    forbidden = client.get(
+        "/api/v1/analytics/kpis?tenant_id=other-kpi",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert forbidden.status_code == 403
+
+
+def test_analytics_kpis_falls_back_to_repository_data(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "repo-kpi",
+            "name": "Repository KPI",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "repo-kpi-admin@example.com",
+            "admin_full_name": "Repository KPI Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    company_admin = login(client, "repo-kpi-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/kpis?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["source"] == "repository"
+    assert payload["total_consumption_kwh"] == pytest.approx(24.0)
+    assert payload["estimated_cost"] == pytest.approx(2.88)
+    assert payload["carbon_tco2e"] == pytest.approx(0.006)
+
+
+def test_analytics_trends_builds_repository_24h_and_weekly_series(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "repo-trends",
+            "name": "Repository Trends",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "repo-trends-admin@example.com",
+            "admin_full_name": "Repository Trends Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    company_admin = login(client, "repo-trends-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    hourly_points = payload["last_24h"]["points"]
+    weekly_points = payload["weekly"]["points"]
+    assert payload["source"] == "repository"
+    assert payload["reference_timestamp"] == "2024-01-02T23:00:00+00:00"
+    assert payload["last_24h"]["start_timestamp"] == "2024-01-02T00:00:00+00:00"
+    assert len(hourly_points) == 24
+    assert all(
+        point["consumption_kwh"] == pytest.approx(1.0) for point in hourly_points
+    )
+    assert payload["weekly"]["current_week_start"] == "2024-01-01"
+    assert weekly_points[0]["current_consumption_kwh"] == pytest.approx(24.0)
+    assert weekly_points[1]["current_consumption_kwh"] == pytest.approx(24.0)
+    assert weekly_points[2]["current_consumption_kwh"] is None
+    assert weekly_points[0]["previous_consumption_kwh"] is None
+
+
+def test_analytics_trends_uses_enedis_load_curve_for_week_comparison(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-trends",
+            "name": "Enedis Trends",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-trends-admin@example.com",
+            "admin_full_name": "Enedis Trends Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-trends",
+            building_id="enedis-trends-building",
+        ),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-trends",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-08",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+
+    company_admin = login(client, "enedis-trends-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    hourly_points = payload["last_24h"]["points"]
+    first_weekday = payload["weekly"]["points"][0]
+    assert payload["source"] == "enedis_mock"
+    assert payload["weekly"]["current_week_start"] == "2024-01-08"
+    assert payload["weekly"]["previous_week_start"] == "2024-01-01"
+    assert len(hourly_points) == 24
+    assert all(point["consumption_kwh"] > 0 for point in hourly_points)
+    assert first_weekday["current_consumption_kwh"] > 0
+    assert first_weekday["previous_consumption_kwh"] > 0
+
+
+def test_analytics_trends_requires_tenant_id_for_vkallpa_admin(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    response = client.get(
+        "/api/v1/analytics/trends",
+        headers=auth_headers(admin["access_token"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "tenant_id is required"
+
+
+def test_enedis_sync_requires_active_authorization(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "pending-enedis",
+            "name": "Pending Enedis",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "pending-enedis-admin@example.com",
+            "admin_full_name": "Pending Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("pending-enedis", status="pending"),
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/enedis/sync",
+        headers=admin_headers,
+        json={"tenant_id": "pending-enedis"},
+    )
+    assert sync.status_code == 400
+    assert (
+        sync.json()["detail"] == "At least one active Enedis authorization is required"
+    )
+
+    history = client.get(
+        "/api/v1/data-sources/sync/history?tenant_id=pending-enedis",
+        headers=admin_headers,
+    )
+    assert history.status_code == 200, history.text
+    item = history.json()["items"][0]
+    assert item["status"] == "failed"
+    assert item["records_loaded"] == 0
+    assert item["errors"] == ["At least one active Enedis authorization is required"]
+
+
+def test_scheduler_runs_due_enedis_syncs(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "scheduled-enedis",
+            "name": "Scheduled Enedis",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "scheduled-enedis-admin@example.com",
+            "admin_full_name": "Scheduled Enedis Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload("scheduled-enedis"),
+    )
+    assert saved.status_code == 200, saved.text
+
+    due_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    get_data_sources_collection().update_one(
+        {"tenant_id": "scheduled-enedis"},
+        {"$set": {"next_sync_at": due_at}},
+    )
+
+    assert run_due_scheduled_syncs() == 1
+
+    run = get_ingestion_runs_collection().find_one(
+        {"tenant_id": "scheduled-enedis"},
+        sort=[("created_at", -1)],
+    )
+    assert run is not None
+    assert run["status"] == "completed"
+    assert run["trigger"] == "scheduled"
+    assert run["records_loaded"] > 0
+
+    source = get_data_sources_collection().find_one({"tenant_id": "scheduled-enedis"})
+    assert source is not None
+    next_sync_at = source["next_sync_at"]
+    if next_sync_at.tzinfo is None:
+        next_sync_at = next_sync_at.replace(tzinfo=timezone.utc)
+    assert next_sync_at > due_at
+
+
+def test_enedis_buildings_are_tenant_scoped(client: TestClient) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    first_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-one",
+            "name": "Enedis One",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-one-admin@example.com",
+            "admin_full_name": "Enedis One Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert first_tenant.status_code == 201, first_tenant.text
+
+    second_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-two",
+            "name": "Enedis Two",
+            "allowed_building_ids": ["beta.xlsx"],
+            "admin_username": "enedis-two-admin@example.com",
+            "admin_full_name": "Enedis Two Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert second_tenant.status_code == 201, second_tenant.text
+
+    first_source = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-one",
+            prm="12345678901234",
+            building_id="enedis-one-building",
+        ),
+    )
+    assert first_source.status_code == 200, first_source.text
+
+    second_source = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=build_enedis_source_payload(
+            "enedis-two",
+            prm="12345678901235",
+            building_id="enedis-two-building",
+        ),
+    )
+    assert second_source.status_code == 200, second_source.text
+
+    first_admin = login(client, "enedis-one-admin@example.com", "secret1")
+    first_headers = auth_headers(first_admin["access_token"])
+
+    buildings = client.get("/api/v1/buildings", headers=first_headers)
+    assert buildings.status_code == 200, buildings.text
+    assert [item["id"] for item in buildings.json()["items"]] == ["enedis-one-building"]
 
 
 def test_vkallpa_admin_and_company_admin_manage_users_by_scope(client: TestClient):

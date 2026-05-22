@@ -13,7 +13,9 @@ from .auth.routes import router as auth_router
 from .core.mongo import close_database, initialize_database
 from .core.settings import settings
 from .data_sources.routes import router as data_sources_router
+from .data_sources.scheduler import start_sync_scheduler, stop_sync_scheduler
 from .routers.accueil import router as accueil_router
+from .routers.analytics import router as analytics_router
 from .routers.buildings import router as buildings_router
 from .routers.dashboard_multi import router as dashboard_multi_router
 from .routers.health import router as health_router
@@ -53,10 +55,12 @@ app = FastAPI(title="V-Kallpa API")
 @app.on_event("startup")
 def startup_event() -> None:
     initialize_database()
+    start_sync_scheduler()
 
 
 @app.on_event("shutdown")
 def shutdown_event() -> None:
+    stop_sync_scheduler()
     close_database()
 
 
@@ -88,6 +92,7 @@ public_router.include_router(health_router, tags=["health"])
 protected_router = APIRouter(prefix="/api/v1", dependencies=[Depends(get_current_user)])
 protected_router.include_router(buildings_router, tags=["buildings"])
 protected_router.include_router(accueil_router, tags=["accueil"])
+protected_router.include_router(analytics_router, tags=["analytics"])
 protected_router.include_router(dashboard_multi_router, tags=["dashboard-multi"])
 protected_router.include_router(monitoring_router, tags=["monitoring"])
 protected_router.include_router(profils_router, tags=["profils"])

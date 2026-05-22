@@ -1,18 +1,138 @@
 import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
+import { useAuth } from '../auth/useAuth.js'
+
+const formatNumber = (value, maximumFractionDigits = 0) => {
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits }).format(value || 0)
+}
+
+const formatCurrency = (value, currency) => {
+  return new Intl.NumberFormat('es-EC', {
+    currency: currency || 'USD',
+    maximumFractionDigits: 2,
+    style: 'currency',
+  }).format(value || 0)
+}
+
+const buildKpiPath = ({ endDate, startDate, tenantId }) => {
+  const params = new URLSearchParams()
+  if (tenantId) params.set('tenant_id', tenantId)
+  if (startDate) params.set('start_date', startDate)
+  if (endDate) params.set('end_date', endDate)
+
+  const query = params.toString()
+  return `/analytics/kpis${query ? `?${query}` : ''}`
+}
+
+const buildTrendsPath = ({ tenantId }) => {
+  const params = new URLSearchParams()
+  if (tenantId) params.set('tenant_id', tenantId)
+
+  const query = params.toString()
+  return `/analytics/trends${query ? `?${query}` : ''}`
+}
+
+const getSeriesValue = (value) => {
+  return typeof value === 'number' ? value : null
+}
 
 const DashboardMulti = () => {
+  const { user } = useAuth()
   const [data, setData] = useState(null)
+  const [kpis, setKpis] = useState(null)
+  const [trends, setTrends] = useState(null)
+  const [tenants, setTenants] = useState([])
+  const [selectedTenant, setSelectedTenant] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [error, setError] = useState(null)
+  const [kpiError, setKpiError] = useState(null)
+  const [trendError, setTrendError] = useState(null)
+  const [kpiLoading, setKpiLoading] = useState(false)
+  const [trendLoading, setTrendLoading] = useState(false)
 
   useEffect(() => {
     apiFetch('/dashboard-multi/summary')
       .then(setData)
-      .catch(() => setError('Impossible de charger les données.'))
+      .catch(() => setError('Impossible de charger les donnees.'))
   }, [])
 
-  if (error) {
+  useEffect(() => {
+    const loadTenants = async () => {
+      if (!user) return
+
+      if (user.role !== 'vkallpa_admin') {
+        setSelectedTenant(user.company?.tenant_id || '')
+        return
+      }
+
+      try {
+        const response = await apiFetch('/tenants')
+        const tenantItems = response.items || []
+        setTenants(tenantItems)
+        setSelectedTenant(tenantItems[0]?.tenant_id || '')
+      } catch {
+        setKpiError('No se pudieron cargar los tenants.')
+      }
+    }
+
+    loadTenants()
+  }, [user])
+
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadKpis = async () => {
+      setKpiLoading(true)
+      setKpiError(null)
+
+      try {
+        const response = await apiFetch(
+          buildKpiPath({
+            endDate,
+            startDate,
+            tenantId: selectedTenant,
+          }),
+        )
+        setKpis(response)
+      } catch {
+        setKpiError('No se pudieron cargar los KPIs reales.')
+      } finally {
+        setKpiLoading(false)
+      }
+    }
+
+    loadKpis()
+  }, [endDate, selectedTenant, startDate, user])
+
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadTrends = async () => {
+      setTrendLoading(true)
+      setTrendError(null)
+
+      try {
+        const response = await apiFetch(
+          buildTrendsPath({
+            tenantId: selectedTenant,
+          }),
+        )
+        setTrends(response)
+      } catch {
+        setTrendError('No se pudieron cargar las tendencias.')
+      } finally {
+        setTrendLoading(false)
+      }
+    }
+
+    loadTrends()
+  }, [selectedTenant, user])
+
+  if (error && !data) {
     return <div className="panel error">{error}</div>
   }
 
@@ -20,39 +140,230 @@ const DashboardMulti = () => {
     return <div className="panel">Chargement...</div>
   }
 
-  const formatNumber = (value) => {
-    return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)
-  }
-
   const buildings = data.charts.consumption_by_building || []
   const usage = data.charts.usage_distribution || []
   const hours = data.charts.hours_distribution || []
   const fluids = data.charts.fluid_distribution || []
+  const consumptionValue = kpis?.display_consumption || 0
+  const consumptionDecimals = kpis?.energy_unit === 'MWh' ? 2 : 0
+  const kpiPending = kpiLoading || !kpis
+  const hourlyTrend = trends?.last_24h?.points || []
+  const weeklyTrend = trends?.weekly?.points || []
+  const trendUnit = trends?.energy_unit || kpis?.energy_unit || 'kWh'
+  const trendPending = trendLoading || !trends
 
   return (
     <div className="page">
+      {error && <div className="panel error">{error}</div>}
+
+      <section className="panel">
+        <div className="filters">
+          {user?.role === 'vkallpa_admin' && (
+            <div>
+              <label>Tenant</label>
+              <select
+                value={selectedTenant}
+                onChange={(event) => setSelectedTenant(event.target.value)}
+              >
+                {tenants.map((tenant) => (
+                  <option key={tenant.id} value={tenant.tenant_id}>
+                    {tenant.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label>Desde</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+            />
+          </div>
+          <div>
+            <label>Hasta</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {kpiError && <div className="panel error">{kpiError}</div>}
+      {trendError && <div className="panel error">{trendError}</div>}
+
       <section className="kpi-grid">
         <div className="kpi">
-          <p>Total</p>
-          <strong>{formatNumber(data.kpis.total_kwh)} kWh</strong>
+          <p>Consumo total</p>
+          <strong>
+            {kpiPending
+              ? '...'
+              : `${formatNumber(consumptionValue, consumptionDecimals)} ${
+                  kpis?.energy_unit || 'kWh'
+                }`}
+          </strong>
+          <span className="kpi-meta">
+            {kpiPending
+              ? '...'
+              : `${formatNumber(kpis?.total_consumption_kwh)} kWh base`}
+          </span>
         </div>
         <div className="kpi">
-          <p>Electricité</p>
-          <strong>{formatNumber(data.kpis.total_electric_kwh)} kWh</strong>
+          <p>Costo estimado</p>
+          <strong>
+            {kpiPending
+              ? '...'
+              : formatCurrency(kpis?.estimated_cost, kpis?.currency)}
+          </strong>
+          <span className="kpi-meta">
+            {kpiPending
+              ? '...'
+              : `${formatCurrency(kpis?.tariff_per_kwh, kpis?.currency)} / kWh`}
+          </span>
         </div>
         <div className="kpi">
-          <p>Thermique</p>
-          <strong>{formatNumber(data.kpis.total_thermique_kwh)} kWh</strong>
+          <p>Huella carbono</p>
+          <strong>
+            {kpiPending
+              ? '...'
+              : `${formatNumber(kpis?.carbon_tco2e, 3)} tCO2e`}
+          </strong>
+          <span className="kpi-meta">
+            {kpiPending
+              ? '...'
+              : `${formatNumber(kpis?.carbon_kg_co2e, 1)} kg CO2e`}
+          </span>
         </div>
         <div className="kpi">
-          <p>Compteurs</p>
-          <strong>{data.kpis.nb_compteurs}</strong>
+          <p>Edificios</p>
+          <strong>{kpiPending ? '...' : kpis?.building_count || 0}</strong>
+          <span className="kpi-meta">
+            {kpiPending
+              ? '...'
+              : `${kpis?.period?.start_date || 'Inicio'} - ${
+                  kpis?.period?.end_date || 'Fin'
+                }`}
+          </span>
+        </div>
+      </section>
+
+      <section className="grid-2">
+        <div className="panel">
+          <div className="panel-header">
+            <div>
+              <h3>Tendencia 24h</h3>
+              <p className="panel-subtitle">
+                {trendPending
+                  ? '...'
+                  : `${formatNumber(
+                      hourlyTrend.filter((point) => point.consumption_kwh !== null)
+                        .length,
+                    )} horas disponibles`}
+              </p>
+            </div>
+            <span className="app-chip app-chip-muted">{trendUnit}</span>
+          </div>
+          <Plot
+            data={[
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                x: hourlyTrend.map((point) => point.timestamp),
+                y: hourlyTrend.map((point) =>
+                  getSeriesValue(point.display_consumption),
+                ),
+                line: { color: '#1f77b4', width: 3 },
+                marker: { color: '#0c323c', size: 6 },
+                hovertemplate: `%{x|%d/%m %H:%M}<br>%{y:.2f} ${trendUnit}<extra></extra>`,
+                connectgaps: false,
+              },
+            ]}
+            layout={{
+              margin: { l: 54, r: 18, t: 10, b: 48 },
+              height: 320,
+              paper_bgcolor: 'transparent',
+              plot_bgcolor: 'transparent',
+              font: { color: '#0c323c' },
+              xaxis: { gridcolor: '#edf2f3' },
+              yaxis: {
+                gridcolor: '#edf2f3',
+                title: { text: trendUnit },
+              },
+            }}
+            config={{ responsive: true }}
+            style={{ width: '100%' }}
+          />
+        </div>
+        <div className="panel">
+          <div className="panel-header">
+            <div>
+              <h3>Semana actual vs anterior</h3>
+              <p className="panel-subtitle">
+                {trendPending
+                  ? '...'
+                  : `${trends.weekly.current_week_start} - ${trends.weekly.current_week_end}`}
+              </p>
+            </div>
+            <span className="app-chip app-chip-muted">{trendUnit}</span>
+          </div>
+          <Plot
+            data={[
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: 'Semana actual',
+                x: weeklyTrend.map((point) => point.label),
+                y: weeklyTrend.map((point) =>
+                  getSeriesValue(point.current_display_consumption),
+                ),
+                customdata: weeklyTrend.map((point) => point.current_date),
+                line: { color: '#b9ce0e', width: 3 },
+                marker: { color: '#b9ce0e', size: 8 },
+                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                  `${trendUnit}<extra>Actual</extra>`,
+                connectgaps: false,
+              },
+              {
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: 'Semana anterior',
+                x: weeklyTrend.map((point) => point.label),
+                y: weeklyTrend.map((point) =>
+                  getSeriesValue(point.previous_display_consumption),
+                ),
+                customdata: weeklyTrend.map((point) => point.previous_date),
+                line: { color: '#e18222', width: 3, dash: 'dot' },
+                marker: { color: '#e18222', size: 8 },
+                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                  `${trendUnit}<extra>Anterior</extra>`,
+                connectgaps: false,
+              },
+            ]}
+            layout={{
+              margin: { l: 54, r: 18, t: 10, b: 44 },
+              height: 320,
+              paper_bgcolor: 'transparent',
+              plot_bgcolor: 'transparent',
+              font: { color: '#0c323c' },
+              legend: { orientation: 'h', y: -0.2 },
+              xaxis: { gridcolor: '#edf2f3' },
+              yaxis: {
+                gridcolor: '#edf2f3',
+                title: { text: trendUnit },
+              },
+            }}
+            config={{ responsive: true }}
+            style={{ width: '100%' }}
+          />
         </div>
       </section>
 
       <section className="grid-3">
         <div className="panel">
-          <h3>Consommation par bâtiment</h3>
+          <h3>Consommation par batiment</h3>
           <Plot
             data={[
               {
@@ -98,7 +409,7 @@ const DashboardMulti = () => {
           />
         </div>
         <div className="panel">
-          <h3>Heures ouvrées vs hors heures</h3>
+          <h3>Heures ouvrees vs hors heures</h3>
           <Plot
             data={[
               {
@@ -123,7 +434,7 @@ const DashboardMulti = () => {
       </section>
 
       <section className="panel">
-        <h3>Répartition par fluide</h3>
+        <h3>Repartition par fluide</h3>
         <Plot
           data={[
             {
@@ -149,11 +460,11 @@ const DashboardMulti = () => {
       </section>
 
       <section className="panel">
-        <h3>Synthèse des compteurs principaux</h3>
+        <h3>Synthese des compteurs principaux</h3>
         <div className="table">
           <div className="table-row table-header">
             <span>Compteur principal</span>
-            <span>Bâtiment</span>
+            <span>Batiment</span>
             <span>Fluide</span>
             <span>Usage</span>
             <span>Consommation</span>

@@ -173,3 +173,9 @@ Always put me as the reviewer of the PullRequest
 
 ## Test
 Always do manual test, verify that all functionalities work as intendeed. 
+
+## Living Implementation Feedback
+1. Always read `IMPLEMENTATION_FEEDBACK.md` before starting a new implementation.
+2. If a reviewer comment, CI failure, manual test finding, delivery issue, or
+   reusable implementation lesson appears during the work, append it to
+   `IMPLEMENTATION_FEEDBACK.md` so future implementations can use it.

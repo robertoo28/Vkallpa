@@ -25,10 +25,15 @@ def list_buildings(
         )
 
     items = []
+    is_enedis_repo = bool(getattr(repo, "is_enedis_repo", False))
     for name in blobs:
-        if name.lower().endswith((".xlsx", ".xls")):
-            label = name.rsplit(".", 1)[0]
-            items.append({"id": name, "label": label})
+        if not is_enedis_repo and not name.lower().endswith((".xlsx", ".xls")):
+            continue
+        label = name.rsplit(".", 1)[0]
+        label_getter = getattr(repo, "get_building_label", None)
+        if is_enedis_repo and callable(label_getter):
+            label = str(label_getter(name))
+        items.append({"id": name, "label": label})
 
     return {"items": items}
 

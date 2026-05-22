@@ -1,0 +1,97 @@
+# Implementation Feedback
+
+This is living documentation for implementation feedback, reviewer notes, and
+operational lessons that should make future stories faster and less error-prone.
+
+Before starting a new implementation, read this file after `AGENTS.md` and
+`JIRA.MD`. When a reviewer comment, CI failure, manual test issue, or delivery
+friction reveals a reusable lesson, append a short entry here.
+
+## How to Update
+
+Use this format for new entries:
+
+```md
+### YYYY-MM-DD - KAN-XX - Short topic
+- Context: What happened or what was reviewed.
+- Feedback: The reusable lesson.
+- Action next time: The concrete behavior to apply in future work.
+```
+
+Keep entries concise and practical. Prefer durable patterns over one-off
+debugging notes.
+
+## Entries
+
+### 2026-05-22 - KAN-21 - Jira delivery workflow
+- Context: The story required implementation to finish only after PR creation
+  and Jira transition to review.
+- Feedback: `JIRA.MD` is part of the delivery contract, not just background
+  reading.
+- Action next time: Assign the epic, story, and subtasks to Roberto Alvarado
+  before active work; move story and subtasks to `En curso` while implementing;
+  after PR creation, comment the PR on the epic and move story/subtasks to
+  `En revision`.
+
+### 2026-05-22 - KAN-21 - GitHub reviewer limitation
+- Context: The PR was authored by `robertoo28`, which is Roberto Alvarado.
+  GitHub rejected requesting review from the PR author.
+- Feedback: The repo rule says to add Roberto Alvarado as reviewer, but GitHub
+  cannot request review from the author of the same PR.
+- Action next time: Request Roberto as reviewer when he is not the PR author.
+  If he is the author, assign the PR to `robertoo28`, mention the GitHub
+  limitation in the final delivery note, and continue without blocking the PR.
+
+### 2026-05-22 - KAN-21 - Manual verification fallback
+- Context: The in-app browser connection failed during visual verification.
+  Backend, frontend, Mongo, and API checks were still available locally.
+- Feedback: Manual testing should continue through another realistic path when
+  a preferred browser tool is unavailable.
+- Action next time: For frontend/API stories, try Browser first. If it is
+  unavailable, run the local services, exercise the relevant API/UI route with
+  realistic data, and clearly report the fallback used.
+
+### 2026-05-22 - KAN-21 - Local services for data-source flows
+- Context: Manual sync validation needed a live MongoDB, backend, and frontend.
+- Feedback: Data-source flows are easier to verify with `docker compose up -d
+  mongo`, `uv run uvicorn backend.app.main:app`, and `npm run dev`.
+- Action next time: Check ports `27017`, `8000`, and `5173` before starting
+  services. Reuse existing services when they are already running, and avoid
+  leaving verification blocked by a missing local database.
+
+### 2026-05-22 - KAN-21 - Existing untracked documentation
+- Context: Several `Documentation/` files were already untracked before the
+  implementation started.
+- Feedback: Those files were unrelated to the story and should not be included
+  accidentally in feature commits.
+- Action next time: Check `git status --short --branch` before staging. Stage
+  only files related to the current story, and call out pre-existing untracked
+  files in the delivery summary when relevant.
+
+### 2026-05-22 - KAN-22 - Frontend verification hygiene
+- Context: Existing local services were already bound to the usual ports and
+  served stale code, and Vite generated `frontend/.vite/` during manual checks.
+- Feedback: Manual verification can accidentally hit an old backend or make
+  ESLint scan generated Vite cache files.
+- Action next time: Start story-specific verification servers on alternate
+  ports when needed, point the frontend explicitly at that API, and remove
+  `frontend/.vite/` before running frontend lint.
+
+### 2026-05-22 - KAN-23 - Browser verification fallback
+- Context: The in-app Browser runtime was present but rejected the trusted
+  bridge during dashboard verification.
+- Feedback: Frontend manual QA can still be realistic without the Browser
+  plugin when local Chrome is available.
+- Action next time: Keep using Browser first. If it cannot connect, start a
+  story-scoped backend/frontend pair and drive local Chrome through the debug
+  protocol to verify login, route rendering, chart counts, and desktop/mobile
+  layout.
+
+### 2026-05-22 - KAN-24 - Mailpit verification
+- Context: Merge verification needed to confirm that the local email server
+  still worked, but Docker services were not running initially.
+- Feedback: Email functionality needs a Mailpit smoke test, not just backend
+  unit coverage or an open SMTP port.
+- Action next time: Start `docker compose up -d mailpit`, confirm port `1025`
+  and UI/API port `8025`, then send one SMTP smoke message and verify it
+  appears in Mailpit before delivery.

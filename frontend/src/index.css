@@ -291,11 +291,23 @@ a {
   border-radius: 14px;
   padding: 14px;
   box-shadow: var(--shadow);
+  display: grid;
+  gap: 6px;
 }
 
 .kpi strong {
   font-size: 20px;
   color: var(--teal);
+}
+
+.kpi p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.kpi-meta {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .grid-3 {
@@ -673,6 +685,11 @@ button:disabled {
   color: #9a3a3a;
 }
 
+.status-pill.warning {
+  background: rgba(225, 130, 34, 0.14);
+  color: #a65c13;
+}
+
 .data-source-layout {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) minmax(320px, 0.8fr);
@@ -729,6 +746,89 @@ button:disabled {
 .preview-meta span:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.source-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.source-status-grid div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.source-status-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.source-status-grid strong {
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+
+.sync-history-table {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.sync-history-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.1fr) 90px 80px 100px minmax(120px, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  font-size: 13px;
+}
+
+.sync-history-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sync-history-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.sync-history-empty {
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  color: var(--muted);
+}
+
+.enedis-point-list {
+  display: grid;
+  gap: 12px;
+}
+
+.enedis-point-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid #e0e5e6;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.enedis-point-row label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
 }
 
 .mapping-grid {
@@ -796,6 +896,10 @@ button:disabled {
   }
 
   .data-source-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sync-history-row {
     grid-template-columns: 1fr;
   }
 
