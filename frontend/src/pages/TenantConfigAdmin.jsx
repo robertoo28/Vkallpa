@@ -6,7 +6,7 @@ import { useAuth } from '../auth/useAuth.js'
 const defaultConfig = {
   general: {
     timezone: 'America/Guayaquil',
-    language: 'es',
+    language: 'fr',
     currency: 'USD',
   },
   energy: {
@@ -33,7 +33,7 @@ const configCategories = [
     fields: [
       {
         key: 'timezone',
-        label: 'Zona horaria',
+        label: 'Fuseau horaire',
         type: 'select',
         options: [
           { value: 'America/Guayaquil', label: 'America/Guayaquil' },
@@ -44,17 +44,17 @@ const configCategories = [
       },
       {
         key: 'language',
-        label: 'Idioma',
+        label: 'Langue',
         type: 'select',
         options: [
-          { value: 'es', label: 'Espanol' },
+          { value: 'es', label: 'Espagnol' },
           { value: 'en', label: 'English' },
           { value: 'fr', label: 'Francais' },
         ],
       },
       {
         key: 'currency',
-        label: 'Moneda',
+        label: 'Devise',
         type: 'select',
         options: [
           { value: 'USD', label: 'USD' },
@@ -68,23 +68,23 @@ const configCategories = [
   },
   {
     key: 'energy',
-    label: 'Energia',
+    label: 'Energie',
     fields: [
       {
         key: 'tariff_per_kwh',
-        label: 'Tarifa por kWh',
+        label: 'Tarif par kWh',
         type: 'number',
         step: '0.01',
       },
       {
         key: 'carbon_factor_kg_per_kwh',
-        label: 'Factor carbono kg/kWh',
+        label: 'Facteur carbone kg/kWh',
         type: 'number',
         step: '0.01',
       },
       {
         key: 'energy_unit',
-        label: 'Unidad energetica',
+        label: 'Unite energetique',
         type: 'select',
         options: [
           { value: 'kWh', label: 'kWh' },
@@ -95,46 +95,46 @@ const configCategories = [
   },
   {
     key: 'alerts',
-    label: 'Alertas',
+    label: 'Alertes',
     fields: [
-      { key: 'enabled', label: 'Alertas activas', type: 'checkbox' },
+      { key: 'enabled', label: 'Alertes actives', type: 'checkbox' },
       {
         key: 'consumption_threshold_kwh',
-        label: 'Umbral consumo kWh',
+        label: 'Seuil de consommation kWh',
         type: 'number',
         step: '1',
       },
       {
         key: 'anomaly_notifications',
-        label: 'Notificar anomalias',
+        label: 'Notifier les anomalies',
         type: 'checkbox',
       },
     ],
   },
   {
     key: 'reports',
-    label: 'Reportes',
+    label: 'Rapports',
     fields: [
       {
         key: 'default_period',
-        label: 'Periodo predeterminado',
+        label: 'Periode par defaut',
         type: 'select',
         options: [
-          { value: 'daily', label: 'Diario' },
-          { value: 'weekly', label: 'Semanal' },
-          { value: 'monthly', label: 'Mensual' },
+          { value: 'daily', label: 'Quotidien' },
+          { value: 'weekly', label: 'Hebdomadaire' },
+          { value: 'monthly', label: 'Mensuel' },
         ],
       },
       {
         key: 'default_format',
-        label: 'Formato predeterminado',
+        label: 'Format par defaut',
         type: 'select',
         options: [
           { value: 'pdf', label: 'PDF' },
           { value: 'excel', label: 'Excel' },
         ],
       },
-      { key: 'include_carbon', label: 'Incluir carbono', type: 'checkbox' },
+      { key: 'include_carbon', label: 'Inclure le carbone', type: 'checkbox' },
     ],
   },
 ]
@@ -191,7 +191,7 @@ const TenantConfigAdmin = () => {
           setSelectedTenant(getTenantIdentifier(tenant))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -213,7 +213,7 @@ const TenantConfigAdmin = () => {
         const response = await apiFetch(`/tenants/${selectedTenant}/config`)
         setConfig(mergeConfig(response))
       } catch {
-        setError('No se pudo cargar la configuracion.')
+        setError('Impossible de charger la configuration.')
       } finally {
         setConfigLoading(false)
       }
@@ -263,20 +263,20 @@ const TenantConfigAdmin = () => {
         body: JSON.stringify({ [activeCategory]: buildCategoryPayload() }),
       })
       setConfig(mergeConfig(response))
-      setNotice(`Configuracion guardada para ${selectedTenantName}.`)
+      setNotice(`Configuration enregistree pour ${selectedTenantName}.`)
 
       if (user?.role !== 'vkallpa_admin') {
         await refreshUser()
       }
     } catch {
-      setError('No se pudo guardar la configuracion.')
+      setError("Impossible d'enregistrer la configuration.")
     } finally {
       setSaving(false)
     }
   }
 
   if (loading) {
-    return <div className="panel">Cargando...</div>
+    return <div className="panel">Chargement...</div>
   }
 
   return (
@@ -287,7 +287,7 @@ const TenantConfigAdmin = () => {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3>Configuracion operativa</h3>
+            <h3>Configuration operationnelle</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -308,7 +308,7 @@ const TenantConfigAdmin = () => {
           )}
         </div>
 
-        <div className="tabs" role="tablist" aria-label="Configuracion tenant">
+        <div className="tabs" role="tablist" aria-label="Configuration tenant">
           {configCategories.map((item) => (
             <button
               key={item.key}
@@ -324,7 +324,7 @@ const TenantConfigAdmin = () => {
 
       <section className="panel">
         {configLoading ? (
-          <div>Cargando...</div>
+          <div>Chargement...</div>
         ) : (
           <form className="config-form" onSubmit={handleSave}>
             {category.fields.map((field) => (
@@ -373,7 +373,7 @@ const TenantConfigAdmin = () => {
                 disabled={saving || !selectedTenant}
                 type="submit"
               >
-                {saving ? 'Guardando...' : 'Guardar'}
+                {saving ? 'Enregistrement...' : 'Enregistrer'}
               </button>
             </div>
           </form>

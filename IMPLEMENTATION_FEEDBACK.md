@@ -95,3 +95,12 @@ debugging notes.
 - Action next time: Start `docker compose up -d mailpit`, confirm port `1025`
   and UI/API port `8025`, then send one SMTP smoke message and verify it
   appears in Mailpit before delivery.
+
+### 2026-05-22 - Documentation - Screenshot table layout
+- Context: Thesis screenshots with long user emails and role labels made table
+  columns look tight during document capture.
+- Feedback: Documentation screenshots expose responsive table issues that may
+  not appear in API or unit checks.
+- Action next time: Before capturing UI evidence, test realistic long text in
+  tables and adjust wrapping, column width, or overflow behavior so screenshots
+  remain readable.
