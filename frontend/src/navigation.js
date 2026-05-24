@@ -61,12 +61,12 @@ export const MENU = [
       { label: 'Utilisateurs', path: '/admin/users', moduleKey: 'admin-users' },
       { label: 'Tenants', path: '/admin/companies', moduleKey: 'admin-companies' },
       {
-        label: 'Configuracion tenant',
+        label: 'Configuration tenant',
         path: '/admin/tenant-config',
         moduleKey: 'tenant-settings',
       },
       {
-        label: 'Fuentes de datos',
+        label: 'Sources de donnees',
         path: '/admin/data-sources',
         moduleKey: 'data-sources',
       },
@@ -120,9 +120,9 @@ export const getRoleLabel = (role) => {
     case 'vkallpa_admin':
       return 'Admin Vkallpa'
     case 'company_admin':
-      return 'Admin Empresa'
+      return 'Admin Entreprise'
     case 'company_user':
-      return 'Usuario Empresa'
+      return 'Utilisateur Entreprise'
     default:
       return role
   }

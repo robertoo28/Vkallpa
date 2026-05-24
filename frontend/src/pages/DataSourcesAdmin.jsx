@@ -38,12 +38,12 @@ const emptyUsagePoint = {
 }
 
 const mappingFields = [
-  { key: 'timestamp', label: 'Fecha / hora', required: true },
-  { key: 'energy_kwh', label: 'Energia kWh', required: true },
-  { key: 'power_kw', label: 'Potencia kW' },
-  { key: 'site', label: 'Sitio' },
-  { key: 'energy_type', label: 'Tipo energia' },
-  { key: 'location', label: 'Ubicacion' },
+  { key: 'timestamp', label: 'Date / heure', required: true },
+  { key: 'energy_kwh', label: 'Energie kWh', required: true },
+  { key: 'power_kw', label: 'Puissance kW' },
+  { key: 'site', label: 'Site' },
+  { key: 'energy_type', label: "Type d'energie" },
+  { key: 'location', label: 'Emplacement' },
 ]
 
 const getTenantIdentifier = (tenant) => tenant?.tenant_id || tenant?.id || ''
@@ -78,19 +78,26 @@ const cleanUsagePoint = (usagePoint) => ({
 })
 
 const formatDateTime = (value) => {
-  if (!value) return 'Sin datos'
+  if (!value) return 'Sans donnees'
   return new Date(value).toLocaleString()
 }
 
 const syncStatusLabels = {
-  completed: 'Exito',
+  completed: 'Succes',
   failed: 'Error',
-  running: 'En curso',
+  running: 'En cours',
 }
 
 const syncTriggerLabels = {
-  manual: 'Manual',
-  scheduled: 'Programada',
+  manual: 'Manuel',
+  scheduled: 'Programmee',
+}
+
+const authorizationStatusLabels = {
+  active: 'Actif',
+  pending: 'En attente',
+  revoked: 'Revoque',
+  expired: 'Expire',
 }
 
 const getSyncStatusClass = (status) => {
@@ -100,7 +107,7 @@ const getSyncStatusClass = (status) => {
 }
 
 const formatSyncPeriod = (item) => {
-  if (!item.period_start || !item.period_end) return 'Sin periodo'
+  if (!item.period_start || !item.period_end) return 'Sans periode'
   if (item.period_start === item.period_end) return item.period_start
   return `${item.period_start} - ${item.period_end}`
 }
@@ -158,7 +165,7 @@ const DataSourcesAdmin = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -193,7 +200,7 @@ const DataSourcesAdmin = () => {
         setSelectedFile(fileItems[0]?.name || '')
         setSyncHistory(historyItems)
       } catch {
-        setError('No se pudo cargar la fuente de datos.')
+        setError('Impossible de charger la source de donnees.')
         setSyncHistory([])
       } finally {
         setConfigLoading(false)
@@ -283,9 +290,9 @@ const DataSourcesAdmin = () => {
         body: JSON.stringify(buildConfigPayload()),
       })
       setConfig(normalizeConfig(response))
-      setNotice(`Fuente de datos guardada para ${selectedTenantName}.`)
+      setNotice(`Source de donnees enregistree pour ${selectedTenantName}.`)
     } catch {
-      setError('No se pudo guardar la fuente de datos.')
+      setError("Impossible d'enregistrer la source de donnees.")
     } finally {
       setSaving(false)
     }
@@ -309,11 +316,11 @@ const DataSourcesAdmin = () => {
       setPreview(response)
       setNotice(
         response.is_valid
-          ? 'Vista previa validada correctamente.'
-          : 'Vista previa generada con observaciones.',
+          ? 'Apercu valide correctement.'
+          : 'Apercu genere avec des observations.',
       )
     } catch {
-      setError('No se pudo generar la vista previa.')
+      setError("Impossible de generer l'apercu.")
     } finally {
       setPreviewing(false)
     }
@@ -343,16 +350,16 @@ const DataSourcesAdmin = () => {
         next_sync_at: response.next_sync_at,
       }))
       setSyncHistory(await fetchSyncHistory(selectedTenant))
-      setNotice(`Sincronizacion Enedis completada: ${response.records_loaded} registros.`)
+      setNotice(`Synchronisation Enedis terminee: ${response.records_loaded} enregistrements.`)
     } catch {
-      setError('No se pudo sincronizar Enedis.')
+      setError('Impossible de synchroniser Enedis.')
     } finally {
       setSyncing(false)
     }
   }
 
   if (loading) {
-    return <div className="panel">Cargando...</div>
+    return <div className="panel">Chargement...</div>
   }
 
   return (
@@ -366,8 +373,8 @@ const DataSourcesAdmin = () => {
             <div>
               <h3>
                 {config.source_type === 'enedis_mock'
-                  ? 'Fuente Enedis mock'
-                  : 'Fuente Azure Blob Storage'}
+                  ? 'Source Enedis mock'
+                  : 'Source Azure Blob Storage'}
               </h3>
               <p className="panel-subtitle">{selectedTenantName}</p>
             </div>
@@ -391,7 +398,7 @@ const DataSourcesAdmin = () => {
 
           <form className="admin-form" onSubmit={handleSave}>
             <div>
-              <label>Tipo de fuente</label>
+              <label>Type de source</label>
               <select
                 value={config.source_type}
                 onChange={(event) => handleSourceTypeChange(event.target.value)}
@@ -401,7 +408,7 @@ const DataSourcesAdmin = () => {
               </select>
             </div>
             <div>
-              <label>Nombre</label>
+              <label>Nom</label>
               <input
                 required
                 value={config.name}
@@ -412,7 +419,7 @@ const DataSourcesAdmin = () => {
             {config.source_type === 'azure_blob' && (
               <>
                 <div>
-                  <label>Contenedor</label>
+                  <label>Conteneur</label>
                   <input
                     required
                     value={config.container_name || ''}
@@ -422,23 +429,23 @@ const DataSourcesAdmin = () => {
                   />
                 </div>
                 <div>
-                  <label>Prefijo blob</label>
+                  <label>Prefixe blob</label>
                   <input
                     value={config.blob_prefix || ''}
                     onChange={(event) =>
                       handleConfigChange('blob_prefix', event.target.value)
                     }
-                    placeholder="opcional"
+                    placeholder="optionnel"
                   />
                 </div>
                 <div>
-                  <label>Hoja Excel</label>
+                  <label>Feuille Excel</label>
                   <input
                     value={config.default_sheet_name || ''}
                     onChange={(event) =>
                       handleConfigChange('default_sheet_name', event.target.value)
                     }
-                    placeholder="opcional"
+                    placeholder="optionnel"
                   />
                 </div>
               </>
@@ -447,29 +454,29 @@ const DataSourcesAdmin = () => {
             {config.source_type === 'enedis_mock' && (
               <>
                 <div>
-                  <label>Frecuencia SGE</label>
+                  <label>Frequence SGE</label>
                   <select
                     value={config.sync_frequency}
                     onChange={(event) =>
                       handleConfigChange('sync_frequency', event.target.value)
                     }
                   >
-                    <option value="daily">Diaria</option>
-                    <option value="weekly">Semanal</option>
-                    <option value="monthly">Mensual</option>
-                    <option value="manual">Manual</option>
+                    <option value="daily">Quotidienne</option>
+                    <option value="weekly">Hebdomadaire</option>
+                    <option value="monthly">Mensuelle</option>
+                    <option value="manual">Manuelle</option>
                   </select>
                 </div>
                 <div>
-                  <label>Estado conexion</label>
+                  <label>Statut connexion</label>
                   <select
                     value={config.connection_status}
                     onChange={(event) =>
                       handleConfigChange('connection_status', event.target.value)
                     }
                   >
-                    <option value="connected">Conectada</option>
-                    <option value="disconnected">Desconectada</option>
+                    <option value="connected">Connectee</option>
+                    <option value="disconnected">Deconnectee</option>
                     <option value="error">Error</option>
                   </select>
                 </div>
@@ -482,7 +489,7 @@ const DataSourcesAdmin = () => {
                 disabled={saving || configLoading || !selectedTenant}
                 type="submit"
               >
-                {saving ? 'Guardando...' : 'Guardar'}
+                {saving ? 'Enregistrement...' : 'Enregistrer'}
               </button>
             </div>
           </form>
@@ -492,8 +499,8 @@ const DataSourcesAdmin = () => {
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h3>Archivos disponibles</h3>
-                <p className="panel-subtitle">{files.length} archivos CSV/XLSX</p>
+                <h3>Fichiers disponibles</h3>
+                <p className="panel-subtitle">{files.length} fichiers CSV/XLSX</p>
               </div>
               <button
                 className="btn-secondary"
@@ -501,7 +508,7 @@ const DataSourcesAdmin = () => {
                 onClick={handlePreview}
                 type="button"
               >
-                {previewing ? 'Validando...' : 'Previsualizar'}
+                {previewing ? 'Validation...' : 'Previsualiser'}
               </button>
             </div>
 
@@ -534,8 +541,8 @@ const DataSourcesAdmin = () => {
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h3>Sincronizacion Enedis</h3>
-                <p className="panel-subtitle">Curva de carga 30 minutos</p>
+                <h3>Synchronisation Enedis</h3>
+                <p className="panel-subtitle">Courbe de charge 30 minutes</p>
               </div>
               <button
                 className="btn-secondary"
@@ -543,33 +550,33 @@ const DataSourcesAdmin = () => {
                 onClick={handleSync}
                 type="button"
               >
-                {syncing ? 'Sincronizando...' : 'Sincronizar'}
+                {syncing ? 'Synchronisation...' : 'Synchroniser'}
               </button>
             </div>
             <div className="source-status-grid">
               <div>
-                <span>Ultima carga</span>
+                <span>Dernier chargement</span>
                 <strong>{formatDateTime(config.last_sync_at)}</strong>
               </div>
               <div>
-                <span>Proxima carga</span>
+                <span>Prochain chargement</span>
                 <strong>{formatDateTime(config.next_sync_at)}</strong>
               </div>
               <div>
-                <span>PRM activos</span>
+                <span>PRM actifs</span>
                 <strong>{config.usage_points.length}</strong>
               </div>
             </div>
             <div className="sync-history-table">
               <div className="sync-history-row sync-history-header">
-                <span>Fecha</span>
-                <span>Estado</span>
-                <span>Registros</span>
-                <span>Tipo</span>
-                <span>Periodo</span>
+                <span>Date</span>
+                <span>Statut</span>
+                <span>Enregistrements</span>
+                <span>Type</span>
+                <span>Periode</span>
               </div>
               {syncHistory.length === 0 ? (
-                <div className="sync-history-empty">Sin sincronizaciones</div>
+                <div className="sync-history-empty">Aucune synchronisation</div>
               ) : (
                 syncHistory.map((item) => (
                   <div className="sync-history-row" key={item.id}>
@@ -594,15 +601,15 @@ const DataSourcesAdmin = () => {
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h3>PRM y edificios Enedis</h3>
-              <p className="panel-subtitle">Puntos de medida autorizados</p>
+              <h3>PRM et batiments Enedis</h3>
+              <p className="panel-subtitle">Points de mesure autorises</p>
             </div>
             <button
               className="btn-secondary"
               onClick={handleAddUsagePoint}
               type="button"
             >
-              Agregar PRM
+              Ajouter PRM
             </button>
           </div>
 
@@ -621,7 +628,7 @@ const DataSourcesAdmin = () => {
                   />
                 </div>
                 <div>
-                  <label>Edificio</label>
+                  <label>Batiment</label>
                   <input
                     required
                     value={usagePoint.building_id}
@@ -631,7 +638,7 @@ const DataSourcesAdmin = () => {
                   />
                 </div>
                 <div>
-                  <label>Etiqueta</label>
+                  <label>Etiquette</label>
                   <input
                     required
                     value={usagePoint.label}
@@ -641,7 +648,7 @@ const DataSourcesAdmin = () => {
                   />
                 </div>
                 <div>
-                  <label>Consentimiento</label>
+                  <label>Consentement</label>
                   <select
                     value={usagePoint.authorization_status}
                     onChange={(event) =>
@@ -652,14 +659,15 @@ const DataSourcesAdmin = () => {
                       )
                     }
                   >
-                    <option value="active">Activo</option>
-                    <option value="pending">Pendiente</option>
-                    <option value="revoked">Revocado</option>
-                    <option value="expired">Expirado</option>
+                    {Object.entries(authorizationStatusLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label>Segmento</label>
+                  <label>Segment</label>
                   <select
                     value={usagePoint.segment}
                     onChange={(event) =>
@@ -676,7 +684,7 @@ const DataSourcesAdmin = () => {
                   </select>
                 </div>
                 <div>
-                  <label>Potencia kVA</label>
+                  <label>Puissance kVA</label>
                   <input
                     min="0"
                     step="1"
@@ -696,7 +704,7 @@ const DataSourcesAdmin = () => {
                   onClick={() => handleRemoveUsagePoint(index)}
                   type="button"
                 >
-                  Quitar
+                  Retirer
                 </button>
               </div>
             ))}
@@ -708,7 +716,7 @@ const DataSourcesAdmin = () => {
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h3>Mapeo de campos</h3>
+              <h3>Mapping des champs</h3>
               <p className="panel-subtitle">CSV y Excel</p>
             </div>
           </div>
@@ -744,11 +752,11 @@ const DataSourcesAdmin = () => {
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h3>Vista previa</h3>
+              <h3>Apercu</h3>
               <p className="panel-subtitle">{preview.blob_name}</p>
             </div>
             <span className={`status-pill ${preview.is_valid ? 'active' : 'inactive'}`}>
-              {preview.is_valid ? 'Valido' : 'Revisar'}
+              {preview.is_valid ? 'Valide' : 'Reviser'}
             </span>
           </div>
 
@@ -760,7 +768,7 @@ const DataSourcesAdmin = () => {
                   className="validation-item"
                 >
                   <strong>{item.field}</strong>
-                  <span>{item.column || 'archivo'}</span>
+                  <span>{item.column || 'fichier'}</span>
                   <p>{item.message}</p>
                 </div>
               ))}

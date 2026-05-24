@@ -16,6 +16,11 @@ const emptyForm = {
   admin_password: '',
 }
 
+const statusLabels = {
+  active: 'Actif',
+  inactive: 'Inactif',
+}
+
 const CompaniesAdmin = () => {
   const [tenants, setTenants] = useState([])
   const [buildings, setBuildings] = useState([])
@@ -44,7 +49,7 @@ const CompaniesAdmin = () => {
       setTenants(tenantsResponse.items)
       setBuildings(buildingsResponse.items)
     } catch {
-      setError('No se pudieron cargar los tenants.')
+      setError('Impossible de charger les tenants.')
     } finally {
       setLoading(false)
     }
@@ -94,15 +99,15 @@ const CompaniesAdmin = () => {
       const admin = response.initial_admin
       setNotice(
         admin?.temporary_password
-          ? `Tenant guardado. Admin inicial: ${admin.username}. Clave temporal: ${admin.temporary_password}.`
+          ? `Tenant enregistre. Admin initial: ${admin.username}. Mot de passe temporaire: ${admin.temporary_password}.`
           : admin
-          ? `Tenant guardado. Admin inicial: ${admin.username}.`
-          : 'Tenant actualizado correctamente.',
+          ? `Tenant enregistre. Admin initial: ${admin.username}.`
+          : 'Tenant mis a jour correctement.',
       )
       setForm(emptyForm)
       await loadData()
     } catch {
-      setError('No se pudo guardar el tenant.')
+      setError("Impossible d'enregistrer le tenant.")
     } finally {
       setSubmitting(false)
     }
@@ -126,7 +131,7 @@ const CompaniesAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Cargando...</div>
+    return <div className="panel">Chargement...</div>
   }
 
   return (
@@ -139,7 +144,7 @@ const CompaniesAdmin = () => {
           <div>
             <h3>Tenants</h3>
             <p className="panel-subtitle">
-              Registre organizaciones cliente, edificios autorizados y su Admin inicial.
+              Enregistrez les organisations clientes, les batiments autorises et leur admin initial.
             </p>
           </div>
         </div>
@@ -155,7 +160,7 @@ const CompaniesAdmin = () => {
             />
           </div>
           <div>
-            <label>Nombre</label>
+            <label>Nom</label>
             <input
               value={form.name}
               onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))}
@@ -167,21 +172,21 @@ const CompaniesAdmin = () => {
             <input
               value={form.slug}
               onChange={(e) => setForm((current) => ({ ...current, slug: e.target.value }))}
-              placeholder="opcional"
+              placeholder="optionnel"
             />
           </div>
           <div>
-            <label>Estado</label>
+            <label>Statut</label>
             <select
               value={form.status}
               onChange={(e) => setForm((current) => ({ ...current, status: e.target.value }))}
             >
-              <option value="active">Activo</option>
-              <option value="inactive">Inactivo</option>
+              <option value="active">Actif</option>
+              <option value="inactive">Inactif</option>
             </select>
           </div>
           <div>
-            <label>Cupo usuarios</label>
+            <label>Quota utilisateurs</label>
             <input
               type="number"
               min="1"
@@ -196,7 +201,7 @@ const CompaniesAdmin = () => {
           {!isEditing && (
             <>
               <div>
-                <label>Usuario Admin</label>
+                <label>Utilisateur admin</label>
                 <input
                   value={form.admin_username}
                   onChange={(e) =>
@@ -206,7 +211,7 @@ const CompaniesAdmin = () => {
                 />
               </div>
               <div>
-                <label>Nombre Admin</label>
+                <label>Nom Admin</label>
                 <input
                   value={form.admin_full_name}
                   onChange={(e) =>
@@ -216,21 +221,21 @@ const CompaniesAdmin = () => {
                 />
               </div>
               <div>
-                <label>Clave Admin</label>
+                <label>Mot de passe admin</label>
                 <input
                   type="password"
                   value={form.admin_password}
                   onChange={(e) =>
                     setForm((current) => ({ ...current, admin_password: e.target.value }))
                   }
-                  placeholder="se genera si queda vacia"
+                  placeholder="genere si le champ reste vide"
                 />
               </div>
             </>
           )}
 
           <div className="admin-form-full">
-            <label>Edificios autorizados</label>
+            <label>Batiments autorises</label>
             <select
               multiple
               value={form.allowed_building_ids}
@@ -253,7 +258,7 @@ const CompaniesAdmin = () => {
           </div>
           <div className="form-actions admin-form-full">
             <button className="btn-primary" disabled={submitting} type="submit">
-              {submitting ? 'Guardando...' : isEditing ? 'Actualizar' : 'Crear'}
+              {submitting ? 'Enregistrement...' : isEditing ? 'Mettre a jour' : 'Creer'}
             </button>
             <button
               className="btn-secondary"
@@ -261,7 +266,7 @@ const CompaniesAdmin = () => {
               onClick={() => setForm(emptyForm)}
               disabled={submitting}
             >
-              Reiniciar
+              Reinitialiser
             </button>
           </div>
         </form>
@@ -272,18 +277,20 @@ const CompaniesAdmin = () => {
           <div className="table-row table-header">
             <span>Tenant</span>
             <span>Tenant ID</span>
-            <span>Estado</span>
-            <span>Edificios</span>
-            <span>Usuarios</span>
-            <span>Cupo</span>
-            <span>Accion</span>
+            <span>Statut</span>
+            <span>Batiments</span>
+            <span>Utilisateurs</span>
+            <span>Quota</span>
+            <span>Action</span>
           </div>
           {tenants.map((tenant) => (
             <div key={tenant.id} className="table-row">
               <span>{tenant.name}</span>
               <span>{tenant.tenant_id}</span>
               <span>
-                <span className={`status-pill ${tenant.status}`}>{tenant.status}</span>
+                <span className={`status-pill ${tenant.status}`}>
+                  {statusLabels[tenant.status] || tenant.status}
+                </span>
               </span>
               <span>
                 {tenant.allowed_building_ids.length > 0
@@ -291,13 +298,13 @@ const CompaniesAdmin = () => {
                       .slice(0, 3)
                       .map((id) => buildingLabels[id] || id)
                       .join(', ')
-                  : 'Sin edificios'}
+                  : 'Sans batiments'}
               </span>
               <span>{tenant.user_count}</span>
               <span>{tenant.user_quota}</span>
               <span>
                 <button className="btn-secondary small" onClick={() => handleEdit(tenant)}>
-                  Editar
+                  Modifier
                 </button>
               </span>
             </div>

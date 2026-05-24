@@ -41,7 +41,7 @@ const Login = () => {
       const profile = await login(email, password)
       navigate(getDefaultPath(profile), { replace: true })
     } catch {
-      setError('Credenciales invalidas o servidor no disponible.')
+      setError('Identifiants invalides ou serveur indisponible.')
     } finally {
       setLoading(false)
     }
@@ -54,9 +54,9 @@ const Login = () => {
 
     try {
       await requestPasswordReset(email)
-      setNotice('Si la cuenta existe, enviaremos instrucciones de recuperacion.')
+      setNotice('Si le compte existe, nous enverrons les instructions de recuperation.')
     } catch {
-      setError('No se pudo solicitar la recuperacion.')
+      setError('Impossible de demander la recuperation.')
     } finally {
       setLoading(false)
     }
@@ -67,12 +67,12 @@ const Login = () => {
     resetFeedback()
 
     if (!resetToken) {
-      setError('El enlace de recuperacion no es valido.')
+      setError("Le lien de recuperation n'est pas valide.")
       return
     }
 
     if (resetPassword !== resetPasswordConfirm) {
-      setError('Las contrasenas no coinciden.')
+      setError('Les mots de passe ne correspondent pas.')
       return
     }
 
@@ -86,9 +86,9 @@ const Login = () => {
       setResetPasswordConfirm('')
       setResetToken('')
       setSearchParams({})
-      setNotice('Contrasena actualizada correctamente.')
+      setNotice('Mot de passe mis a jour correctement.')
     } catch {
-      setError('El token es invalido o expiro.')
+      setError('Le jeton est invalide ou a expire.')
     } finally {
       setLoading(false)
     }
@@ -108,8 +108,8 @@ const Login = () => {
     <div className="login-page">
       <div className="login-panel">
         <img src={logo} alt="V-Kallpa" className="login-logo" />
-        <h1>Bienvenido</h1>
-        <p>Accede a la plataforma de analitica energetica.</p>
+        <h1>Bienvenue</h1>
+        <p>Accedez a la plateforme d'analytique energetique.</p>
 
         {mode === 'login' && (
           <form onSubmit={handleSubmit} className="login-form">
@@ -118,12 +118,12 @@ const Login = () => {
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@empresa.com"
+                placeholder="admin@entreprise.com"
                 autoComplete="email"
               />
             </label>
             <label>
-              Contrasena
+              Mot de passe
               <input
                 type="password"
                 value={password}
@@ -135,10 +135,10 @@ const Login = () => {
             {error && <div className="login-error">{error}</div>}
             {notice && <div className="login-notice">{notice}</div>}
             <button type="submit" disabled={loading}>
-              {loading ? 'Ingresando...' : 'Iniciar sesion'}
+              {loading ? 'Connexion...' : 'Se connecter'}
             </button>
             <button className="login-link-button" type="button" onClick={showResetRequest}>
-              Olvide mi contrasena
+              Mot de passe oublie
             </button>
           </form>
         )}
@@ -150,17 +150,17 @@ const Login = () => {
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@empresa.com"
+                placeholder="admin@entreprise.com"
                 autoComplete="email"
               />
             </label>
             {error && <div className="login-error">{error}</div>}
             {notice && <div className="login-notice">{notice}</div>}
             <button type="submit" disabled={loading}>
-              {loading ? 'Enviando...' : 'Enviar enlace'}
+              {loading ? 'Envoi...' : 'Envoyer le lien'}
             </button>
             <button className="login-link-button" type="button" onClick={showLogin}>
-              Volver al login
+              Retour a la connexion
             </button>
           </form>
         )}
@@ -168,7 +168,7 @@ const Login = () => {
         {mode === 'reset' && (
           <form onSubmit={handleConfirmReset} className="login-form">
             <label>
-              Nueva contrasena
+              Nouveau mot de passe
               <input
                 type="password"
                 value={resetPassword}
@@ -179,7 +179,7 @@ const Login = () => {
               />
             </label>
             <label>
-              Confirmar contrasena
+              Confirmer le mot de passe
               <input
                 type="password"
                 value={resetPasswordConfirm}
@@ -192,20 +192,20 @@ const Login = () => {
             {error && <div className="login-error">{error}</div>}
             {notice && <div className="login-notice">{notice}</div>}
             <button type="submit" disabled={loading}>
-              {loading ? 'Guardando...' : 'Guardar contrasena'}
+              {loading ? 'Enregistrement...' : 'Enregistrer le mot de passe'}
             </button>
             <button className="login-link-button" type="button" onClick={showLogin}>
-              Volver al login
+              Retour a la connexion
             </button>
           </form>
         )}
       </div>
       <div className="login-splash">
         <div className="login-splash-card">
-          <h2>Energia y performance</h2>
+          <h2>Energie et performance</h2>
           <p>
-            Visualiza el consumo, identifica anomalias y gestiona tus edificios
-            en tiempo real.
+            Visualisez la consommation, identifiez les anomalies et gerez vos batiments
+            en temps reel.
           </p>
           <div className="login-splash-metric">
             <span>12%</span>
