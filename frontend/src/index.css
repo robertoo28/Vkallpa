@@ -635,6 +635,12 @@ button:disabled {
   color: var(--text);
 }
 
+.admin-form label.checkbox-item {
+  display: flex;
+  margin-bottom: 0;
+  color: var(--text);
+}
+
 .form-hint {
   margin: 0;
   padding: 12px 14px;

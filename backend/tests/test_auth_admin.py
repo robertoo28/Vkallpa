@@ -13,6 +13,7 @@ from backend.app.core.mongo import (
     get_audit_logs_collection,
     get_data_sources_collection,
     get_email_outbox_collection,
+    get_enedis_usage_points_collection,
     get_energy_data_collection,
     get_ingestion_runs_collection,
     reset_database_state,
@@ -774,6 +775,108 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     )
     assert date_range.status_code == 200, date_range.text
     assert date_range.json() == {"min_date": "2024-01-01", "max_date": "2024-01-01"}
+
+
+def test_tenant_creation_seeds_varied_enedis_mock_consumption(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    first_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "seeded-enedis-one",
+            "name": "Seeded Enedis One",
+            "admin_username": "seeded-one-admin@example.com",
+            "admin_full_name": "Seeded One Admin",
+            "admin_password": "secret1",
+            "enedis_mock": {
+                "enabled": True,
+                "building_count": 2,
+                "initial_sync_days": 1,
+                "sync_frequency": "daily",
+            },
+        },
+    )
+    assert first_tenant.status_code == 201, first_tenant.text
+
+    second_tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "seeded-enedis-two",
+            "name": "Seeded Enedis Two",
+            "admin_username": "seeded-two-admin@example.com",
+            "admin_full_name": "Seeded Two Admin",
+            "admin_password": "secret1",
+            "enedis_mock": {
+                "enabled": True,
+                "building_count": 2,
+                "initial_sync_days": 1,
+                "sync_frequency": "daily",
+            },
+        },
+    )
+    assert second_tenant.status_code == 201, second_tenant.text
+
+    first_payload = first_tenant.json()
+    first_buildings = first_payload["allowed_building_ids"]
+    assert len(first_buildings) == 2
+    assert all(
+        building.startswith("seeded-enedis-one-") for building in first_buildings
+    )
+
+    source = get_data_sources_collection().find_one({"tenant_id": "seeded-enedis-one"})
+    assert source is not None
+    assert source["source_type"] == "enedis_mock"
+    assert source["name"] == "Enedis mock SGE"
+
+    first_points = list(
+        get_enedis_usage_points_collection()
+        .find({"tenant_id": "seeded-enedis-one"})
+        .sort("building_id", 1)
+    )
+    second_points = list(
+        get_enedis_usage_points_collection()
+        .find({"tenant_id": "seeded-enedis-two"})
+        .sort("building_id", 1)
+    )
+    assert len(first_points) == 2
+    assert len(second_points) == 2
+    assert {point["prm"] for point in first_points} != {
+        point["prm"] for point in second_points
+    }
+    assert {point["label"] for point in first_points} != {
+        point["label"] for point in second_points
+    }
+
+    run = get_ingestion_runs_collection().find_one(
+        {"tenant_id": "seeded-enedis-one"},
+        sort=[("created_at", -1)],
+    )
+    assert run is not None
+    assert run["status"] == "completed"
+    assert run["records_loaded"] == 100
+    assert (
+        get_energy_data_collection().count_documents({"tenant_id": "seeded-enedis-one"})
+        == 100
+    )
+
+    company_admin = login(client, "seeded-one-admin@example.com", "secret1")
+    company_headers = auth_headers(company_admin["access_token"])
+    buildings = client.get("/api/v1/buildings", headers=company_headers)
+    assert buildings.status_code == 200, buildings.text
+    assert {item["id"] for item in buildings.json()["items"]} == set(first_buildings)
+
+    expected_date = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+    date_range = client.get(
+        f"/api/v1/buildings/{first_buildings[0]}/range",
+        headers=company_headers,
+    )
+    assert date_range.status_code == 200, date_range.text
+    assert date_range.json() == {"min_date": expected_date, "max_date": expected_date}
 
 
 def test_analytics_kpis_use_tenant_config_and_period(

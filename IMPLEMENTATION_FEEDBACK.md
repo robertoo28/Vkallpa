@@ -95,3 +95,12 @@ debugging notes.
 - Action next time: Start `docker compose up -d mailpit`, confirm port `1025`
   and UI/API port `8025`, then send one SMTP smoke message and verify it
   appears in Mailpit before delivery.
+
+### 2026-05-23 - Enedis onboarding - Docker fallback
+- Context: Manual Enedis verification needed MongoDB, but Docker Desktop was
+  not available on the local machine.
+- Feedback: Data-source onboarding can still be validated realistically with a
+  TestClient smoke using mongomock when local Docker is unavailable.
+- Action next time: Try `docker compose up -d mongo` first; if the Docker
+  engine is unavailable, run a manual API smoke that creates an Enedis tenant
+  and verifies PRMs, generated consumption, buildings, and date ranges.

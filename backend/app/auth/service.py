@@ -860,6 +860,29 @@ def list_companies(actor: CurrentUserContext) -> list[dict]:
     return items
 
 
+def _get_enabled_enedis_onboarding(payload: Any) -> Any | None:
+    enedis_mock = getattr(payload, "enedis_mock", None)
+    if enedis_mock is None or not enedis_mock.enabled:
+        return None
+    return enedis_mock
+
+
+def _delete_company_creation_artifacts(
+    company_id: ObjectId,
+    tenant_id: str,
+    *,
+    enedis_created: bool,
+) -> None:
+    get_users_collection().delete_many({"company_id": company_id})
+    get_companies_collection().delete_one({"_id": company_id})
+    if not enedis_created:
+        return
+
+    from ..services.enedis_onboarding import delete_enedis_onboarding_source
+
+    delete_enedis_onboarding_source(tenant_id)
+
+
 def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> dict:
     if actor.role != ROLE_VKALLPA_ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -911,11 +934,29 @@ def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> 
         **doc,
         "_id": result.inserted_id,
     }
+    enedis_options = _get_enabled_enedis_onboarding(payload)
+    enedis_summary: dict[str, Any] | None = None
 
     try:
+        if enedis_options is not None:
+            from ..services.enedis_onboarding import create_enedis_onboarding_source
+
+            enedis_summary = create_enedis_onboarding_source(
+                tenant_id,
+                name,
+                building_count=enedis_options.building_count,
+                initial_sync_days=enedis_options.initial_sync_days,
+                sync_frequency=enedis_options.sync_frequency,
+                authorization_status=enedis_options.authorization_status,
+            )
+            company = companies.find_one({"_id": result.inserted_id}) or company
         initial_admin = _create_initial_company_admin(actor, company, payload, repo)
-    except HTTPException:
-        companies.delete_one({"_id": result.inserted_id})
+    except Exception:
+        _delete_company_creation_artifacts(
+            result.inserted_id,
+            tenant_id,
+            enedis_created=enedis_options is not None,
+        )
         raise
 
     company_id = serialize_mongo_id(company["_id"]) or ""
@@ -933,6 +974,14 @@ def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> 
         initial_admin["id"],
         {"username": initial_admin["username"]},
     )
+    if enedis_summary is not None:
+        _record_audit_log(
+            actor,
+            tenant_id,
+            "tenant.enedis_onboarded",
+            company_id,
+            enedis_summary,
+        )
     return _serialize_company(company, user_count=1, initial_admin=initial_admin)
 
 

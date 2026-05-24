@@ -14,6 +14,11 @@ const emptyForm = {
   admin_username: '',
   admin_full_name: '',
   admin_password: '',
+  enedis_enabled: false,
+  enedis_building_count: 3,
+  enedis_initial_sync_days: 30,
+  enedis_sync_frequency: 'daily',
+  enedis_authorization_status: 'active',
 }
 
 const CompaniesAdmin = () => {
@@ -68,6 +73,13 @@ const CompaniesAdmin = () => {
       payload.admin_username = form.admin_username || null
       payload.admin_full_name = form.admin_full_name || null
       payload.admin_password = form.admin_password || null
+      payload.enedis_mock = {
+        enabled: form.enedis_enabled,
+        building_count: Number(form.enedis_building_count),
+        initial_sync_days: Number(form.enedis_initial_sync_days),
+        sync_frequency: form.enedis_sync_frequency,
+        authorization_status: form.enedis_authorization_status,
+      }
     }
 
     return payload
@@ -110,6 +122,7 @@ const CompaniesAdmin = () => {
 
   const handleEdit = (tenant) => {
     setForm({
+      ...emptyForm,
       id: tenant.id,
       original_tenant_id: tenant.tenant_id,
       tenant_id: tenant.tenant_id,
@@ -226,6 +239,97 @@ const CompaniesAdmin = () => {
                   placeholder="se genera si queda vacia"
                 />
               </div>
+            </>
+          )}
+
+          {!isEditing && (
+            <>
+              <div className="admin-form-full">
+                <label className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={form.enedis_enabled}
+                    onChange={(e) =>
+                      setForm((current) => ({
+                        ...current,
+                        enedis_enabled: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Tenant con Enedis</span>
+                </label>
+              </div>
+
+              {form.enedis_enabled && (
+                <>
+                  <div>
+                    <label>Edificios Enedis</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="12"
+                      value={form.enedis_building_count}
+                      onChange={(e) =>
+                        setForm((current) => ({
+                          ...current,
+                          enedis_building_count: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Historial inicial dias</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="90"
+                      value={form.enedis_initial_sync_days}
+                      onChange={(e) =>
+                        setForm((current) => ({
+                          ...current,
+                          enedis_initial_sync_days: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label>Frecuencia SGE</label>
+                    <select
+                      value={form.enedis_sync_frequency}
+                      onChange={(e) =>
+                        setForm((current) => ({
+                          ...current,
+                          enedis_sync_frequency: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="daily">Diaria</option>
+                      <option value="weekly">Semanal</option>
+                      <option value="monthly">Mensual</option>
+                      <option value="manual">Manual</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Consentimiento</label>
+                    <select
+                      value={form.enedis_authorization_status}
+                      onChange={(e) =>
+                        setForm((current) => ({
+                          ...current,
+                          enedis_authorization_status: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="active">Activo</option>
+                      <option value="pending">Pendiente</option>
+                      <option value="revoked">Revocado</option>
+                      <option value="expired">Expirado</option>
+                    </select>
+                  </div>
+                </>
+              )}
             </>
           )}
 

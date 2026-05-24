@@ -11,6 +11,7 @@ from ..core.constants import (
     USER_ROLE_VALUES,
     USER_STATUS_VALUES,
 )
+from ..data_sources.schemas import AuthorizationStatus, SyncFrequency
 
 
 class TenantGeneralConfig(BaseModel):
@@ -189,6 +190,18 @@ class CompanyListResponse(BaseModel):
     items: list[CompanyItem]
 
 
+class EnedisOnboardingRequest(BaseModel):
+    """Options used to seed an Enedis mock source for a new tenant."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    building_count: int = Field(default=3, ge=1, le=12)
+    initial_sync_days: int = Field(default=30, ge=0, le=90)
+    sync_frequency: SyncFrequency = "daily"
+    authorization_status: AuthorizationStatus = "active"
+
+
 class CreateCompanyRequest(BaseModel):
     tenant_id: str | None = None
     name: str
@@ -199,6 +212,7 @@ class CreateCompanyRequest(BaseModel):
     admin_username: str | None = None
     admin_full_name: str | None = None
     admin_password: str | None = Field(default=None, min_length=4)
+    enedis_mock: EnedisOnboardingRequest | None = None
 
     @field_validator("status")
     @classmethod
