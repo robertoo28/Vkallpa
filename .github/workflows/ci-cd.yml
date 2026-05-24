@@ -72,6 +72,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Component tests
+        run: npm run test:component
+
+      - name: E2E tests
+        run: npm run test:e2e
+
       - name: Build
         run: npm run build
 
