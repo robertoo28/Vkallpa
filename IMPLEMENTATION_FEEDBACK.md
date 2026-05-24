@@ -104,6 +104,7 @@ debugging notes.
 - Action next time: Try `docker compose up -d mongo` first; if the Docker
   engine is unavailable, run a manual API smoke that creates an Enedis tenant
   and verifies PRMs, generated consumption, buildings, and date ranges.
+
 ### 2026-05-22 - Documentation - Screenshot table layout
 - Context: Thesis screenshots with long user emails and role labels made table
   columns look tight during document capture.
@@ -112,3 +113,12 @@ debugging notes.
 - Action next time: Before capturing UI evidence, test realistic long text in
   tables and adjust wrapping, column width, or overflow behavior so screenshots
   remain readable.
+
+### 2026-05-24 - Test coverage - Rebase before Cypress assertions
+- Context: The remote feature branch advanced with French UI copy while Cypress
+  component and e2e tests were being added locally.
+- Feedback: Text-based Cypress assertions can become stale when a shared branch
+  receives UI copy changes before delivery.
+- Action next time: Fetch and rebase before final Cypress verification, then
+  align visible-text assertions with the current UI language or prefer stable
+  selectors where the product already provides them.
