@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
-import { BUSINESS_MODULE_OPTIONS, getRoleLabel } from '../navigation.js'
+import { BUSINESS_MODULE_OPTIONS, ROUTE_ITEMS, getRoleLabel } from '../navigation.js'
 
 const makeEmptyForm = (user) => ({
   id: null,
@@ -18,6 +18,18 @@ const makeEmptyForm = (user) => ({
 
 const arraysMatch = (left, right) =>
   left.length === right.length && left.every((item, index) => item === right[index])
+
+const moduleLabels = Object.fromEntries(
+  ROUTE_ITEMS.map((item) => [item.moduleKey, item.label]),
+)
+
+const statusLabels = {
+  active: 'Actif',
+  inactive: 'Inactif',
+}
+
+const formatModulePermissions = (permissions) =>
+  permissions.map((permission) => moduleLabels[permission] || permission).join(', ')
 
 const UsersAdmin = () => {
   const { user } = useAuth()
@@ -67,7 +79,7 @@ const UsersAdmin = () => {
       setBuildings(buildingsResponse.items)
       setCompanies(companiesResponse?.items || (user?.company ? [user.company] : []))
     } catch {
-      setError('No se pudieron cargar los usuarios.')
+      setError('Impossible de charger les utilisateurs.')
     } finally {
       setLoading(false)
     }
@@ -137,7 +149,7 @@ const UsersAdmin = () => {
 
   const handleToggleStatus = async (item) => {
     if (item.id === user?.id) {
-      setError('No puedes desactivar tu propio usuario.')
+      setError('Vous ne pouvez pas desactiver votre propre utilisateur.')
       return
     }
 
@@ -152,12 +164,12 @@ const UsersAdmin = () => {
       })
       setNotice(
         nextStatus === 'active'
-          ? 'Usuario activado correctamente.'
-          : 'Usuario desactivado correctamente.',
+          ? 'Utilisateur active correctement.'
+          : 'Utilisateur desactive correctement.',
       )
       await loadData()
     } catch {
-      setError('No se pudo actualizar el estado del usuario.')
+      setError("Impossible de mettre a jour le statut de l'utilisateur.")
     }
   }
 
@@ -202,13 +214,13 @@ const UsersAdmin = () => {
 
       setNotice(
         response.temporary_password
-          ? `Usuario guardado e invitado. Clave temporal: ${response.temporary_password}.`
-          : 'Usuario guardado e invitado correctamente.',
+          ? `Utilisateur enregistre et invite. Mot de passe temporaire: ${response.temporary_password}.`
+          : 'Utilisateur enregistre et invite correctement.',
       )
       handleCloseForm()
       await loadData()
     } catch {
-      setError('No se pudo guardar el usuario.')
+      setError("Impossible d'enregistrer l'utilisateur.")
     } finally {
       setSubmitting(false)
     }
@@ -224,7 +236,7 @@ const UsersAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Cargando...</div>
+    return <div className="panel">Chargement...</div>
   }
 
   return (
@@ -235,25 +247,25 @@ const UsersAdmin = () => {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3>Usuarios</h3>
+            <h3>Utilisateurs</h3>
             <p className="panel-subtitle">
-              Administre cuentas, roles, modulos visibles y edificios autorizados.
+              Administrez les comptes, roles, modules visibles et batiments autorises.
             </p>
           </div>
           <button className="btn-primary" type="button" onClick={handleCreate}>
-            Nuevo usuario
+            Nouvel utilisateur
           </button>
         </div>
 
         <div className="table users-table">
           <div className="table-row table-header">
-            <span>Nombre</span>
+            <span>Nom</span>
             <span>Email</span>
-            <span>Rol</span>
+            <span>Role</span>
             <span>Tenant</span>
-            <span>Estado</span>
-            <span>Modulos</span>
-            <span>Acciones</span>
+            <span>Statut</span>
+            <span>Modules</span>
+            <span>Actions</span>
           </div>
           {users.map((item) => (
             <div key={item.id} className="table-row">
@@ -262,19 +274,23 @@ const UsersAdmin = () => {
               <span>{getRoleLabel(item.role)}</span>
               <span>{item.company?.name || 'Vkallpa'}</span>
               <span>
-                <span className={`status-pill ${item.status}`}>{item.status}</span>
+                <span className={`status-pill ${item.status}`}>
+                  {statusLabels[item.status] || item.status}
+                </span>
               </span>
-              <span>{item.effective_module_permissions.join(', ') || 'Sin acceso'}</span>
+              <span>
+                {formatModulePermissions(item.effective_module_permissions) || 'Sans acces'}
+              </span>
               <span className="inline-actions">
                 <button className="btn-secondary small" onClick={() => handleEdit(item)}>
-                  Editar
+                  Modifier
                 </button>
                 <button
                   className={item.status === 'active' ? 'btn-danger small' : 'btn-secondary small'}
                   disabled={item.id === user?.id}
                   onClick={() => handleToggleStatus(item)}
                 >
-                  {item.status === 'active' ? 'Desactivar' : 'Activar'}
+                  {item.status === 'active' ? 'Desactiver' : 'Activer'}
                 </button>
               </span>
             </div>
@@ -286,15 +302,15 @@ const UsersAdmin = () => {
         <div className="modal-backdrop">
           <section className="modal-panel" role="dialog" aria-modal="true">
             <div className="panel-header">
-              <h3>{isEditing ? 'Editar usuario' : 'Nuevo usuario'}</h3>
+              <h3>{isEditing ? "Modifier l'utilisateur" : 'Nouvel utilisateur'}</h3>
               <button className="btn-secondary small" type="button" onClick={handleCloseForm}>
-                Cerrar
+                Fermer
               </button>
             </div>
 
             <form className="admin-form" onSubmit={handleSubmit}>
               <div>
-                <label>Nombre completo</label>
+                <label>Nom complet</label>
                 <input
                   value={form.full_name}
                   onChange={(e) =>
@@ -315,36 +331,36 @@ const UsersAdmin = () => {
                 />
               </div>
               <div>
-                <label>Contrasena</label>
+                <label>Mot de passe</label>
                 <input
                   type="password"
                   value={form.password}
                   onChange={(e) =>
                     setForm((current) => ({ ...current, password: e.target.value }))
                   }
-                  placeholder={isEditing ? 'Mantener actual' : 'Se genera si queda vacia'}
+                  placeholder={isEditing ? "Conserver l'actuel" : 'Genere si le champ reste vide'}
                 />
               </div>
               <div>
-                <label>Rol</label>
+                <label>Role</label>
                 <select
                   value={form.role}
                   onChange={(e) => setForm((current) => ({ ...current, role: e.target.value }))}
                 >
-                  <option value="company_admin">Admin Empresa</option>
-                  <option value="company_user">Usuario Empresa</option>
+                  <option value="company_admin">Admin Entreprise</option>
+                  <option value="company_user">Utilisateur Entreprise</option>
                 </select>
               </div>
               <div>
-                <label>Estado</label>
+                <label>Statut</label>
                 <select
                   value={form.status}
                   onChange={(e) =>
                     setForm((current) => ({ ...current, status: e.target.value }))
                   }
                 >
-                  <option value="active">Activo</option>
-                  <option value="inactive">Inactivo</option>
+                  <option value="active">Actif</option>
+                  <option value="inactive">Inactif</option>
                 </select>
               </div>
 
@@ -358,7 +374,7 @@ const UsersAdmin = () => {
                     }
                     required
                   >
-                    <option value="">Seleccionar</option>
+                    <option value="">Selectionner</option>
                     {companies.map((company) => (
                       <option key={company.id} value={company.id}>
                         {company.name}
@@ -369,10 +385,10 @@ const UsersAdmin = () => {
               )}
 
               <div className="admin-form-full">
-                <label>Permisos por modulo</label>
+                <label>Autorisations par module</label>
                 {form.role === 'company_admin' ? (
                   <p className="form-hint">
-                    Admin Empresa obtiene acceso completo a modulos de negocio.
+                    Admin Entreprise obtient un acces complet aux modules metier.
                   </p>
                 ) : (
                   <div className="checkbox-grid">
@@ -391,7 +407,7 @@ const UsersAdmin = () => {
               </div>
 
               <div className="admin-form-full">
-                <label>Edificios permitidos</label>
+                <label>Batiments autorises</label>
                 <select
                   multiple
                   value={
@@ -420,7 +436,7 @@ const UsersAdmin = () => {
 
               <div className="form-actions admin-form-full">
                 <button className="btn-primary" type="submit" disabled={submitting}>
-                  {submitting ? 'Guardando...' : isEditing ? 'Actualizar' : 'Crear'}
+                  {submitting ? 'Enregistrement...' : isEditing ? 'Mettre a jour' : 'Creer'}
                 </button>
                 <button
                   className="btn-secondary"
@@ -428,7 +444,7 @@ const UsersAdmin = () => {
                   onClick={handleCloseForm}
                   disabled={submitting}
                 >
-                  Cancelar
+                  Annuler
                 </button>
               </div>
             </form>

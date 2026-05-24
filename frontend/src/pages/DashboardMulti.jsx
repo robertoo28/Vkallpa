@@ -73,7 +73,7 @@ const DashboardMulti = () => {
         setTenants(tenantItems)
         setSelectedTenant(tenantItems[0]?.tenant_id || '')
       } catch {
-        setKpiError('No se pudieron cargar los tenants.')
+        setKpiError('Impossible de charger les tenants.')
       }
     }
 
@@ -98,7 +98,7 @@ const DashboardMulti = () => {
         )
         setKpis(response)
       } catch {
-        setKpiError('No se pudieron cargar los KPIs reales.')
+        setKpiError('Impossible de charger les KPIs reels.')
       } finally {
         setKpiLoading(false)
       }
@@ -123,7 +123,7 @@ const DashboardMulti = () => {
         )
         setTrends(response)
       } catch {
-        setTrendError('No se pudieron cargar las tendencias.')
+        setTrendError('Impossible de charger les tendances.')
       } finally {
         setTrendLoading(false)
       }
@@ -174,7 +174,7 @@ const DashboardMulti = () => {
             </div>
           )}
           <div>
-            <label>Desde</label>
+            <label>Debut</label>
             <input
               type="date"
               value={startDate}
@@ -182,7 +182,7 @@ const DashboardMulti = () => {
             />
           </div>
           <div>
-            <label>Hasta</label>
+            <label>Fin</label>
             <input
               type="date"
               value={endDate}
@@ -197,7 +197,7 @@ const DashboardMulti = () => {
 
       <section className="kpi-grid">
         <div className="kpi">
-          <p>Consumo total</p>
+          <p>Consommation totale</p>
           <strong>
             {kpiPending
               ? '...'
@@ -212,7 +212,7 @@ const DashboardMulti = () => {
           </span>
         </div>
         <div className="kpi">
-          <p>Costo estimado</p>
+          <p>Cout estime</p>
           <strong>
             {kpiPending
               ? '...'
@@ -225,7 +225,7 @@ const DashboardMulti = () => {
           </span>
         </div>
         <div className="kpi">
-          <p>Huella carbono</p>
+          <p>Empreinte carbone</p>
           <strong>
             {kpiPending
               ? '...'
@@ -238,12 +238,12 @@ const DashboardMulti = () => {
           </span>
         </div>
         <div className="kpi">
-          <p>Edificios</p>
+          <p>Batiments</p>
           <strong>{kpiPending ? '...' : kpis?.building_count || 0}</strong>
           <span className="kpi-meta">
             {kpiPending
               ? '...'
-              : `${kpis?.period?.start_date || 'Inicio'} - ${
+              : `${kpis?.period?.start_date || 'Debut'} - ${
                   kpis?.period?.end_date || 'Fin'
                 }`}
           </span>
@@ -254,14 +254,14 @@ const DashboardMulti = () => {
         <div className="panel">
           <div className="panel-header">
             <div>
-              <h3>Tendencia 24h</h3>
+              <h3>Tendance 24h</h3>
               <p className="panel-subtitle">
                 {trendPending
                   ? '...'
                   : `${formatNumber(
                       hourlyTrend.filter((point) => point.consumption_kwh !== null)
                         .length,
-                    )} horas disponibles`}
+                    )} heures disponibles`}
               </p>
             </div>
             <span className="app-chip app-chip-muted">{trendUnit}</span>
@@ -300,7 +300,7 @@ const DashboardMulti = () => {
         <div className="panel">
           <div className="panel-header">
             <div>
-              <h3>Semana actual vs anterior</h3>
+              <h3>Semaine actuelle vs precedente</h3>
               <p className="panel-subtitle">
                 {trendPending
                   ? '...'
@@ -314,7 +314,7 @@ const DashboardMulti = () => {
               {
                 type: 'scatter',
                 mode: 'lines+markers',
-                name: 'Semana actual',
+                name: 'Semaine actuelle',
                 x: weeklyTrend.map((point) => point.label),
                 y: weeklyTrend.map((point) =>
                   getSeriesValue(point.current_display_consumption),
@@ -323,13 +323,13 @@ const DashboardMulti = () => {
                 line: { color: '#b9ce0e', width: 3 },
                 marker: { color: '#b9ce0e', size: 8 },
                 hovertemplate: '%{customdata}<br>%{y:.2f} ' +
-                  `${trendUnit}<extra>Actual</extra>`,
+                  `${trendUnit}<extra>Actuelle</extra>`,
                 connectgaps: false,
               },
               {
                 type: 'scatter',
                 mode: 'lines+markers',
-                name: 'Semana anterior',
+                name: 'Semaine precedente',
                 x: weeklyTrend.map((point) => point.label),
                 y: weeklyTrend.map((point) =>
                   getSeriesValue(point.previous_display_consumption),
@@ -338,7 +338,7 @@ const DashboardMulti = () => {
                 line: { color: '#e18222', width: 3, dash: 'dot' },
                 marker: { color: '#e18222', size: 8 },
                 hovertemplate: '%{customdata}<br>%{y:.2f} ' +
-                  `${trendUnit}<extra>Anterior</extra>`,
+                  `${trendUnit}<extra>Precedente</extra>`,
                 connectgaps: false,
               },
             ]}

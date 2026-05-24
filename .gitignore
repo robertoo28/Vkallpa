@@ -16,3 +16,4 @@ frontend/dist/
 frontend/node_modules/
 backend/.venv/
 Documentation/
+documentation/
