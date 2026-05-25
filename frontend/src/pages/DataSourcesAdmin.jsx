@@ -615,7 +615,7 @@ const DataSourcesAdmin = () => {
 
           <div className="enedis-point-list">
             {config.usage_points.map((usagePoint, index) => (
-              <div className="enedis-point-row" key={`${usagePoint.prm}-${index}`}>
+              <div className="enedis-point-row" key={index}>
                 <div>
                   <label>PRM</label>
                   <input

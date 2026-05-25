@@ -9,6 +9,8 @@
     "lint": "eslint .",
     "test:component": "cypress run --component",
     "test:e2e": "start-server-and-test \"vite --host 127.0.0.1 --port 5178 --strictPort\" http://127.0.0.1:5178 \"cypress run --e2e\"",
+    "test:e2e:ci": "start-server-and-test \"vite --host 127.0.0.1 --port 5178 --strictPort\" http://127.0.0.1:5178 \"cypress run --e2e --config video=true\"",
+    "test:e2e:video": "start-server-and-test \"vite --host 127.0.0.1 --port 5178 --strictPort\" http://127.0.0.1:5178 \"cypress run --e2e --config video=true\"",
     "preview": "vite preview"
   },
   "dependencies": {
