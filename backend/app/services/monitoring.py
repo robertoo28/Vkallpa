@@ -257,6 +257,12 @@ def build_monitoring_heatmap(
     }
 
 
+def _resample_daily_energy(filtered_df: pd.DataFrame) -> pd.DataFrame:
+    energy_series = as_any(filtered_df["Energie_periode_kWh"])
+    daily_energy = energy_series.resample("D").sum()
+    return as_any(daily_energy.to_frame(name="Energie_periode_kWh"))
+
+
 def build_monitoring_calendar(
     repo: DataRepository,
     blob_name: str,
@@ -285,7 +291,7 @@ def build_monitoring_calendar(
             "end_date": end_date,
         }
 
-    daily = filtered_df.resample("D").sum()["Energie_periode_kWh"].reset_index()
+    daily = _resample_daily_energy(filtered_df).reset_index()
     daily.columns = ["date", "value"]
     daily = daily[daily["value"] > 0]
 
@@ -348,7 +354,7 @@ def build_monitoring_boxplots(
         "Dimanche",
     ]
 
-    daily_consumption_df = filtered_df.resample("D").sum()
+    daily_consumption_df = _resample_daily_energy(filtered_df)
     daily_consumption_df = daily_consumption_df[
         daily_consumption_df["Energie_periode_kWh"] > 0
     ]

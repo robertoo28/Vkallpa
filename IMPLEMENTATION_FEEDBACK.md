@@ -131,6 +131,14 @@ debugging notes.
 - Action next time: Use stable IDs for dynamic row keys, or fall back to the
   row index only when the list is local UI state and has no persisted ID.
 
+### 2026-05-27 - Monitoring resample - Numeric aggregation
+- Context: Calendar and boxplot endpoints failed when a dataframe included
+  datetime metadata columns and Pandas tried to sum every column during daily
+  resampling.
+- Feedback: Resampling should aggregate the specific numeric series required
+  by the response instead of summing the whole dataframe.
+- Action next time: For Pandas resample/groupby code, select target numeric
+  columns explicitly and add regression coverage with non-numeric metadata.
 ### 2026-05-26 - Chart loading skeletons - Visual QA fallback
 - Context: Docker was unavailable during frontend visual verification, so the
   full backend login and data flow could not run locally.
