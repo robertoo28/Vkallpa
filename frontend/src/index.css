@@ -896,6 +896,123 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.chart-skeleton {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #e6edef;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fbfcfc 0%, #f3f7f7 100%);
+}
+
+.chart-skeleton::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.78) 50%,
+    transparent 100%
+  );
+  animation: chart-skeleton-shimmer 1.7s ease-in-out infinite;
+}
+
+.chart-skeleton-axis {
+  position: absolute;
+  border-radius: 999px;
+  background: #c9d7da;
+}
+
+.chart-skeleton-axis.y-axis {
+  top: 34px;
+  bottom: 44px;
+  left: 44px;
+  width: 2px;
+}
+
+.chart-skeleton-axis.x-axis {
+  right: 24px;
+  bottom: 44px;
+  left: 44px;
+  height: 2px;
+}
+
+.chart-skeleton-grid-lines {
+  position: absolute;
+  inset: 34px 24px 44px 44px;
+}
+
+.chart-skeleton-grid-lines span {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: #dfe8ea;
+}
+
+.chart-skeleton-bars {
+  position: absolute;
+  right: 38px;
+  bottom: 46px;
+  left: 68px;
+  display: flex;
+  align-items: flex-end;
+  height: calc(100% - 100px);
+  gap: clamp(8px, 2vw, 18px);
+}
+
+.chart-skeleton-bars span {
+  flex: 1;
+  min-height: 38px;
+  max-width: 68px;
+  border-radius: 8px 8px 2px 2px;
+  background: linear-gradient(
+    180deg,
+    rgba(185, 206, 14, 0.72) 0%,
+    rgba(225, 130, 34, 0.52) 100%
+  );
+}
+
+.chart-skeleton-line {
+  position: absolute;
+  right: 42px;
+  bottom: 38%;
+  left: 64px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 4%,
+    rgba(31, 119, 180, 0.72) 4%,
+    rgba(31, 119, 180, 0.72) 22%,
+    transparent 22%,
+    transparent 29%,
+    rgba(12, 50, 60, 0.7) 29%,
+    rgba(12, 50, 60, 0.7) 58%,
+    transparent 58%,
+    transparent 64%,
+    rgba(31, 119, 180, 0.72) 64%,
+    rgba(31, 119, 180, 0.72) 100%
+  );
+  transform: rotate(-5deg);
+}
+
+@keyframes chart-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-skeleton::before {
+    animation: none;
+  }
+}
+
 @media (max-width: 1024px) {
   .app-shell {
     grid-template-columns: 1fr;

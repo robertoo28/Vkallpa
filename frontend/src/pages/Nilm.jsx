@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
+import ChartSkeleton from '../components/ChartSkeleton.jsx'
 
 const Nilm = () => {
   const [buildings, setBuildings] = useState([])
@@ -10,6 +11,7 @@ const Nilm = () => {
   const [endDate, setEndDate] = useState('')
   const [aggregation, setAggregation] = useState('Jour')
   const [data, setData] = useState(null)
+  const [runLoading, setRunLoading] = useState(false)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -35,19 +37,26 @@ const Nilm = () => {
   }, [building])
 
   const handleRun = async () => {
+    if (!building || !startDate || !endDate || runLoading) return
+
+    setRunLoading(true)
+    setError(null)
+
     try {
       const res = await apiFetch('/ia/nilm', {
         method: 'POST',
         body: JSON.stringify({
-          building,
-          start_date: startDate,
-          end_date: endDate,
           aggregation,
+          building,
+          end_date: endDate,
+          start_date: startDate,
         }),
       })
       setData(res)
     } catch {
       setError('Impossible de lancer la simulation NILM.')
+    } finally {
+      setRunLoading(false)
     }
   }
 
@@ -58,9 +67,9 @@ const Nilm = () => {
         <div>
           <label>Bâtiment</label>
           <select value={building} onChange={(e) => setBuilding(e.target.value)}>
-            {buildings.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
+            {buildings.map((buildingItem) => (
+              <option key={buildingItem.id} value={buildingItem.id}>
+                {buildingItem.label}
               </option>
             ))}
           </select>
@@ -87,19 +96,43 @@ const Nilm = () => {
         </div>
         <div>
           <label>Agrégation</label>
-          <select value={aggregation} onChange={(e) => setAggregation(e.target.value)}>
+          <select
+            value={aggregation}
+            onChange={(e) => setAggregation(e.target.value)}
+          >
             <option value="Heure">Heure</option>
             <option value="Jour">Jour</option>
             <option value="Semaine">Semaine</option>
             <option value="Mois">Mois</option>
           </select>
         </div>
-        <button className="btn-primary" onClick={handleRun}>
-          Lancer la simulation
+        <button
+          className="btn-primary"
+          disabled={runLoading || !building || !startDate || !endDate}
+          onClick={handleRun}
+        >
+          {runLoading ? 'Simulation...' : 'Lancer la simulation'}
         </button>
       </section>
 
-      {data && (
+      {runLoading && (
+        <>
+          <section className="panel">
+            <h3>Consommation totale</h3>
+            <ChartSkeleton height={400} />
+          </section>
+          <section className="panel">
+            <h3>Décomposition par composante</h3>
+            <ChartSkeleton height={420} />
+          </section>
+          <section className="panel">
+            <h3>Répartition par composante</h3>
+            <ChartSkeleton height={360} />
+          </section>
+        </>
+      )}
+
+      {data && !runLoading && (
         <>
           <section className="panel">
             <h3>Consommation totale</h3>
@@ -109,16 +142,16 @@ const Nilm = () => {
                   type: 'scatter',
                   mode: 'lines',
                   name: 'Total',
-                  x: data.total_series.map((p) => p.timestamp),
-                  y: data.total_series.map((p) => p.value),
+                  x: data.total_series.map((point) => point.timestamp),
+                  y: data.total_series.map((point) => point.value),
                   line: { color: '#000', width: 3 },
                 },
                 {
                   type: 'scatter',
                   mode: 'lines',
                   name: 'Reconstruction',
-                  x: data.reconstruction_series.map((p) => p.timestamp),
-                  y: data.reconstruction_series.map((p) => p.value),
+                  x: data.reconstruction_series.map((point) => point.timestamp),
+                  y: data.reconstruction_series.map((point) => point.value),
                   line: { color: '#ff4444', width: 2, dash: 'dot' },
                 },
               ]}
@@ -137,13 +170,13 @@ const Nilm = () => {
           <section className="panel">
             <h3>Décomposition par composante</h3>
             <Plot
-              data={data.components.map((comp) => ({
+              data={data.components.map((component) => ({
                 type: 'scatter',
                 mode: 'lines',
-                name: comp.name,
-                x: comp.series.map((p) => p.timestamp),
-                y: comp.series.map((p) => p.value),
-                line: { color: comp.color },
+                name: component.name,
+                x: component.series.map((point) => point.timestamp),
+                y: component.series.map((point) => point.value),
+                line: { color: component.color },
               }))}
               layout={{
                 height: 420,
@@ -163,8 +196,10 @@ const Nilm = () => {
               data={[
                 {
                   type: 'pie',
-                  labels: data.stats.components.map((c) => c.name),
-                  values: data.stats.components.map((c) => c.total_kwh),
+                  labels: data.stats.components.map((component) => component.name),
+                  values: data.stats.components.map(
+                    (component) => component.total_kwh,
+                  ),
                   hole: 0.4,
                 },
               ]}

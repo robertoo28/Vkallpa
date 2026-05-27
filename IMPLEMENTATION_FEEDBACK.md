@@ -130,3 +130,11 @@ debugging notes.
   React keys; re-mounting breaks typing, focus, and realistic browser flows.
 - Action next time: Use stable IDs for dynamic row keys, or fall back to the
   row index only when the list is local UI state and has no persisted ID.
+
+### 2026-05-26 - Chart loading skeletons - Visual QA fallback
+- Context: Docker was unavailable during frontend visual verification, so the
+  full backend login and data flow could not run locally.
+- Feedback: UI-only loading states can still be visually checked by mounting
+  the real component and CSS in a temporary Vite-served harness.
+- Action next time: Use the temporary harness only for manual verification,
+  remove it before delivery, and still run lint, build, and component tests.

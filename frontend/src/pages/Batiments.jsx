@@ -1,6 +1,26 @@
 import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
+import ChartSkeleton from '../components/ChartSkeleton.jsx'
+
+const buildComparisonPath = ({
+  aggregation,
+  endDate,
+  metric,
+  normalize,
+  selected,
+  startDate,
+}) => {
+  const params = new URLSearchParams()
+  selected.forEach((building) => params.append('buildings', building))
+  params.append('start_date', startDate)
+  params.append('end_date', endDate)
+  params.append('metric', metric)
+  params.append('aggregation', aggregation)
+  params.append('normalize', normalize)
+
+  return `/traitement/batiments?${params.toString()}`
+}
 
 const Batiments = () => {
   const [buildings, setBuildings] = useState([])
@@ -12,13 +32,14 @@ const Batiments = () => {
   const [aggregation, setAggregation] = useState('Jour')
   const [normalize, setNormalize] = useState(false)
   const [data, setData] = useState(null)
+  const [compareLoading, setCompareLoading] = useState(false)
   const [error, setError] = useState(null)
 
   useEffect(() => {
     apiFetch('/buildings')
       .then((res) => {
         setBuildings(res.items)
-        const initial = res.items.slice(0, 2).map((b) => b.id)
+        const initial = res.items.slice(0, 2).map((building) => building.id)
         setSelected(initial)
         if (res.items.length) {
           return apiFetch(`/buildings/${encodeURIComponent(res.items[0].id)}/range`)
@@ -35,19 +56,27 @@ const Batiments = () => {
   }, [])
 
   const handleCompare = async () => {
-    if (!selected.length || !startDate || !endDate) return
-    const params = new URLSearchParams()
-    selected.forEach((b) => params.append('buildings', b))
-    params.append('start_date', startDate)
-    params.append('end_date', endDate)
-    params.append('metric', metric)
-    params.append('aggregation', aggregation)
-    params.append('normalize', normalize)
+    if (!selected.length || !startDate || !endDate || compareLoading) return
+
+    setCompareLoading(true)
+    setError(null)
+
     try {
-      const res = await apiFetch(`/traitement/batiments?${params.toString()}`)
+      const res = await apiFetch(
+        buildComparisonPath({
+          aggregation,
+          endDate,
+          metric,
+          normalize,
+          selected,
+          startDate,
+        }),
+      )
       setData(res)
     } catch {
       setError('Impossible de charger la comparaison.')
+    } finally {
+      setCompareLoading(false)
     }
   }
 
@@ -65,9 +94,9 @@ const Batiments = () => {
               setSelected(Array.from(e.target.selectedOptions, (opt) => opt.value))
             }
           >
-            {buildings.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
+            {buildings.map((building) => (
+              <option key={building.id} value={building.id}>
+                {building.label}
               </option>
             ))}
           </select>
@@ -101,7 +130,10 @@ const Batiments = () => {
         </div>
         <div>
           <label>Agrégation</label>
-          <select value={aggregation} onChange={(e) => setAggregation(e.target.value)}>
+          <select
+            value={aggregation}
+            onChange={(e) => setAggregation(e.target.value)}
+          >
             <option value="Heure">Heure</option>
             <option value="Jour">Jour</option>
             <option value="Semaine">Semaine</option>
@@ -116,12 +148,23 @@ const Batiments = () => {
             onChange={(e) => setNormalize(e.target.checked)}
           />
         </div>
-        <button className="btn-primary" onClick={handleCompare}>
-          Comparer
+        <button
+          className="btn-primary"
+          disabled={compareLoading}
+          onClick={handleCompare}
+        >
+          {compareLoading ? 'Comparaison...' : 'Comparer'}
         </button>
       </section>
 
-      {data && (
+      {compareLoading && (
+        <section className="panel">
+          <h3>Analyse temporelle comparative</h3>
+          <ChartSkeleton height={420} />
+        </section>
+      )}
+
+      {data && !compareLoading && (
         <>
           {data.missing_superficies.length > 0 && (
             <section className="panel warning">
@@ -135,8 +178,8 @@ const Batiments = () => {
                 type: 'scatter',
                 mode: 'lines+markers',
                 name: serie.label,
-                x: serie.points.map((p) => p.timestamp),
-                y: serie.points.map((p) => p.value),
+                x: serie.points.map((point) => point.timestamp),
+                y: serie.points.map((point) => point.value),
               }))}
               layout={{
                 height: 420,

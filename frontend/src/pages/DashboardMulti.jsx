@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import ChartSkeleton from '../components/ChartSkeleton.jsx'
 
 const formatNumber = (value, maximumFractionDigits = 0) => {
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits }).format(value || 0)
@@ -137,7 +138,29 @@ const DashboardMulti = () => {
   }
 
   if (!data) {
-    return <div className="panel">Chargement...</div>
+    return (
+      <div className="page">
+        <section className="grid-2">
+          <div className="panel">
+            <ChartSkeleton height={320} />
+          </div>
+          <div className="panel">
+            <ChartSkeleton height={320} />
+          </div>
+        </section>
+        <section className="grid-3">
+          <div className="panel">
+            <ChartSkeleton height={260} />
+          </div>
+          <div className="panel">
+            <ChartSkeleton height={260} />
+          </div>
+          <div className="panel">
+            <ChartSkeleton height={260} />
+          </div>
+        </section>
+      </div>
+    )
   }
 
   const buildings = data.charts.consumption_by_building || []
@@ -266,36 +289,42 @@ const DashboardMulti = () => {
             </div>
             <span className="app-chip app-chip-muted">{trendUnit}</span>
           </div>
-          <Plot
-            data={[
-              {
-                type: 'scatter',
-                mode: 'lines+markers',
-                x: hourlyTrend.map((point) => point.timestamp),
-                y: hourlyTrend.map((point) =>
-                  getSeriesValue(point.display_consumption),
-                ),
-                line: { color: '#1f77b4', width: 3 },
-                marker: { color: '#0c323c', size: 6 },
-                hovertemplate: `%{x|%d/%m %H:%M}<br>%{y:.2f} ${trendUnit}<extra></extra>`,
-                connectgaps: false,
-              },
-            ]}
-            layout={{
-              margin: { l: 54, r: 18, t: 10, b: 48 },
-              height: 320,
-              paper_bgcolor: 'transparent',
-              plot_bgcolor: 'transparent',
-              font: { color: '#0c323c' },
-              xaxis: { gridcolor: '#edf2f3' },
-              yaxis: {
-                gridcolor: '#edf2f3',
-                title: { text: trendUnit },
-              },
-            }}
-            config={{ responsive: true }}
-            style={{ width: '100%' }}
-          />
+          {trendPending ? (
+            <ChartSkeleton height={320} />
+          ) : (
+            <Plot
+              data={[
+                {
+                  type: 'scatter',
+                  mode: 'lines+markers',
+                  x: hourlyTrend.map((point) => point.timestamp),
+                  y: hourlyTrend.map((point) =>
+                    getSeriesValue(point.display_consumption),
+                  ),
+                  line: { color: '#1f77b4', width: 3 },
+                  marker: { color: '#0c323c', size: 6 },
+                  hovertemplate:
+                    `%{x|%d/%m %H:%M}<br>%{y:.2f} ${trendUnit}` +
+                    '<extra></extra>',
+                  connectgaps: false,
+                },
+              ]}
+              layout={{
+                margin: { l: 54, r: 18, t: 10, b: 48 },
+                height: 320,
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                font: { color: '#0c323c' },
+                xaxis: { gridcolor: '#edf2f3' },
+                yaxis: {
+                  gridcolor: '#edf2f3',
+                  title: { text: trendUnit },
+                },
+              }}
+              config={{ responsive: true }}
+              style={{ width: '100%' }}
+            />
+          )}
         </div>
         <div className="panel">
           <div className="panel-header">
@@ -304,60 +333,65 @@ const DashboardMulti = () => {
               <p className="panel-subtitle">
                 {trendPending
                   ? '...'
-                  : `${trends.weekly.current_week_start} - ${trends.weekly.current_week_end}`}
+                  : `${trends.weekly.current_week_start} - ` +
+                    trends.weekly.current_week_end}
               </p>
             </div>
             <span className="app-chip app-chip-muted">{trendUnit}</span>
           </div>
-          <Plot
-            data={[
-              {
-                type: 'scatter',
-                mode: 'lines+markers',
-                name: 'Semaine actuelle',
-                x: weeklyTrend.map((point) => point.label),
-                y: weeklyTrend.map((point) =>
-                  getSeriesValue(point.current_display_consumption),
-                ),
-                customdata: weeklyTrend.map((point) => point.current_date),
-                line: { color: '#b9ce0e', width: 3 },
-                marker: { color: '#b9ce0e', size: 8 },
-                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
-                  `${trendUnit}<extra>Actuelle</extra>`,
-                connectgaps: false,
-              },
-              {
-                type: 'scatter',
-                mode: 'lines+markers',
-                name: 'Semaine precedente',
-                x: weeklyTrend.map((point) => point.label),
-                y: weeklyTrend.map((point) =>
-                  getSeriesValue(point.previous_display_consumption),
-                ),
-                customdata: weeklyTrend.map((point) => point.previous_date),
-                line: { color: '#e18222', width: 3, dash: 'dot' },
-                marker: { color: '#e18222', size: 8 },
-                hovertemplate: '%{customdata}<br>%{y:.2f} ' +
-                  `${trendUnit}<extra>Precedente</extra>`,
-                connectgaps: false,
-              },
-            ]}
-            layout={{
-              margin: { l: 54, r: 18, t: 10, b: 44 },
-              height: 320,
-              paper_bgcolor: 'transparent',
-              plot_bgcolor: 'transparent',
-              font: { color: '#0c323c' },
-              legend: { orientation: 'h', y: -0.2 },
-              xaxis: { gridcolor: '#edf2f3' },
-              yaxis: {
-                gridcolor: '#edf2f3',
-                title: { text: trendUnit },
-              },
-            }}
-            config={{ responsive: true }}
-            style={{ width: '100%' }}
-          />
+          {trendPending ? (
+            <ChartSkeleton height={320} />
+          ) : (
+            <Plot
+              data={[
+                {
+                  type: 'scatter',
+                  mode: 'lines+markers',
+                  name: 'Semaine actuelle',
+                  x: weeklyTrend.map((point) => point.label),
+                  y: weeklyTrend.map((point) =>
+                    getSeriesValue(point.current_display_consumption),
+                  ),
+                  customdata: weeklyTrend.map((point) => point.current_date),
+                  line: { color: '#b9ce0e', width: 3 },
+                  marker: { color: '#b9ce0e', size: 8 },
+                  hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                    `${trendUnit}<extra>Actuelle</extra>`,
+                  connectgaps: false,
+                },
+                {
+                  type: 'scatter',
+                  mode: 'lines+markers',
+                  name: 'Semaine precedente',
+                  x: weeklyTrend.map((point) => point.label),
+                  y: weeklyTrend.map((point) =>
+                    getSeriesValue(point.previous_display_consumption),
+                  ),
+                  customdata: weeklyTrend.map((point) => point.previous_date),
+                  line: { color: '#e18222', width: 3, dash: 'dot' },
+                  marker: { color: '#e18222', size: 8 },
+                  hovertemplate: '%{customdata}<br>%{y:.2f} ' +
+                    `${trendUnit}<extra>Precedente</extra>`,
+                  connectgaps: false,
+                },
+              ]}
+              layout={{
+                margin: { l: 54, r: 18, t: 10, b: 44 },
+                height: 320,
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                font: { color: '#0c323c' },
+                legend: { orientation: 'h', y: -0.2 },
+                xaxis: { gridcolor: '#edf2f3' },
+                yaxis: {
+                  gridcolor: '#edf2f3',
+                  title: { text: trendUnit },
+                },
+              }}
+              config={{ responsive: true }}
+              style={{ width: '100%' }}
+            />
+          )}
         </div>
       </section>
 
