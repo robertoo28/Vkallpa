@@ -130,3 +130,12 @@ debugging notes.
   React keys; re-mounting breaks typing, focus, and realistic browser flows.
 - Action next time: Use stable IDs for dynamic row keys, or fall back to the
   row index only when the list is local UI state and has no persisted ID.
+
+### 2026-05-27 - Monitoring resample - Numeric aggregation
+- Context: Calendar and boxplot endpoints failed when a dataframe included
+  datetime metadata columns and Pandas tried to sum every column during daily
+  resampling.
+- Feedback: Resampling should aggregate the specific numeric series required
+  by the response instead of summing the whole dataframe.
+- Action next time: For Pandas resample/groupby code, select target numeric
+  columns explicitly and add regression coverage with non-numeric metadata.
