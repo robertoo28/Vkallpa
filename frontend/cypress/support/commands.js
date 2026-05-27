@@ -1,0 +1,550 @@
+export const businessModuleKeys = [
+  'accueil',
+  'parc-immobilier',
+  'monitoring',
+  'profils',
+  'puissance-max',
+  'comparaison-puissance',
+  'meteo',
+  'carbone',
+  'comparaison-periode',
+  'comparatif-batiments',
+  'autoconsommation',
+  'changepoints',
+  'anomalies',
+  'prediction',
+  'nilm',
+  'admin-users',
+  'admin-companies',
+  'tenant-settings',
+  'data-sources',
+]
+
+export const buildingA = {
+  id: 'building-a',
+  label: 'Campus A',
+}
+
+export const buildingB = {
+  id: 'building-b',
+  label: 'Campus B',
+}
+
+export const buildingsResponse = {
+  items: [buildingA, buildingB],
+}
+
+export const tenantAcme = {
+  id: 'tenant-1',
+  tenant_id: 'acme-energy',
+  name: 'Acme Energy',
+  slug: 'acme-energy',
+  status: 'active',
+  allowed_building_ids: ['building-a', 'building-b'],
+  user_count: 3,
+  user_quota: 20,
+}
+
+export const tenantEnedis = {
+  id: 'tenant-2',
+  tenant_id: 'enedis-campus',
+  name: 'Campus Enedis',
+  slug: 'enedis-campus',
+  status: 'active',
+  allowed_building_ids: ['building-a'],
+  user_count: 2,
+  user_quota: 25,
+}
+
+export const tenantsResponse = {
+  items: [tenantAcme, tenantEnedis],
+}
+
+export const tenantConfigResponse = {
+  general: {
+    timezone: 'America/Guayaquil',
+    language: 'fr',
+    currency: 'USD',
+  },
+  energy: {
+    tariff_per_kwh: 0.12,
+    carbon_factor_kg_per_kwh: 0.25,
+    energy_unit: 'kWh',
+  },
+  alerts: {
+    enabled: true,
+    consumption_threshold_kwh: 5000,
+    anomaly_notifications: true,
+  },
+  reports: {
+    default_period: 'monthly',
+    default_format: 'pdf',
+    include_carbon: true,
+  },
+}
+
+export const azureDataSourceResponse = {
+  source_type: 'azure_blob',
+  name: 'Azure Blob Storage',
+  container_name: 'vkallpa-data',
+  blob_prefix: 'raw/',
+  default_sheet_name: 'Donnees_Detaillees',
+  field_mapping: {
+    timestamp: 'Date',
+    energy_kwh: 'Energie_periode_kWh',
+    power_kw: 'Puissance_moyenne_kW',
+    site: 'Batiment',
+    energy_type: 'Fluide',
+    location: 'Campus',
+  },
+  sync_frequency: 'daily',
+  connection_status: 'connected',
+  last_sync_at: '2024-01-05T10:00:00.000Z',
+  next_sync_at: '2024-01-06T10:00:00.000Z',
+  usage_points: [],
+}
+
+export const enedisDataSourceResponse = {
+  source_type: 'enedis_mock',
+  name: 'Enedis mock SGE',
+  container_name: null,
+  blob_prefix: null,
+  default_sheet_name: null,
+  field_mapping: {},
+  sync_frequency: 'daily',
+  connection_status: 'connected',
+  last_sync_at: '2024-01-05T10:00:00.000Z',
+  next_sync_at: '2024-01-06T10:00:00.000Z',
+  usage_points: [
+    {
+      prm: '12345678901234',
+      building_id: 'building-a',
+      label: 'Campus A',
+      authorization_status: 'active',
+      meter_type: 'Linky',
+      segment: 'C5',
+      subscribed_power_kva: 36,
+      address: 'Campus A',
+    },
+  ],
+}
+
+export const dataSourceFilesResponse = {
+  items: [
+    {
+      name: 'energy-2024.xlsx',
+      format: 'xlsx',
+    },
+  ],
+}
+
+export const syncHistoryResponse = {
+  items: [
+    {
+      id: 'sync-1',
+      status: 'completed',
+      records_loaded: 48,
+      trigger: 'manual',
+      period_start: '2024-01-01',
+      period_end: '2024-01-02',
+      created_at: '2024-01-05T10:00:00.000Z',
+      completed_at: '2024-01-05T10:02:00.000Z',
+    },
+  ],
+}
+
+export const adminUser = {
+  id: 'user-1',
+  username: 'admin',
+  full_name: 'Roberto Alvarado',
+  role: 'vkallpa_admin',
+  module_permissions: businessModuleKeys,
+  company: null,
+}
+
+export const companyAdminUser = {
+  id: 'user-2',
+  username: 'admin@acme.test',
+  full_name: 'Acme Admin',
+  role: 'company_admin',
+  module_permissions: businessModuleKeys.filter(
+    (moduleKey) => moduleKey !== 'admin-companies',
+  ),
+  company: tenantAcme,
+}
+
+export const companyUser = {
+  id: 'user-3',
+  username: 'user@acme.test',
+  full_name: 'Acme User',
+  role: 'company_user',
+  module_permissions: ['accueil', 'monitoring'],
+  company: tenantAcme,
+}
+
+export const adminUserItem = {
+  ...adminUser,
+  status: 'active',
+  effective_module_permissions: businessModuleKeys,
+  effective_building_ids: ['building-a', 'building-b'],
+  allowed_building_ids: ['building-a', 'building-b'],
+}
+
+export const companyAdminUserItem = {
+  ...companyAdminUser,
+  status: 'active',
+  effective_module_permissions: businessModuleKeys.filter(
+    (moduleKey) => moduleKey !== 'admin-companies',
+  ),
+  effective_building_ids: ['building-a', 'building-b'],
+  allowed_building_ids: ['building-a', 'building-b'],
+}
+
+export const companyUserItem = {
+  ...companyUser,
+  status: 'active',
+  effective_module_permissions: ['accueil', 'monitoring'],
+  effective_building_ids: ['building-a'],
+  allowed_building_ids: ['building-a'],
+}
+
+export const loginResponse = {
+  access_token: 'access-token',
+  refresh_token: 'refresh-token',
+  user: adminUser,
+}
+
+export const usersResponse = {
+  items: [adminUserItem, companyAdminUserItem, companyUserItem],
+}
+
+export const clone = (value) => JSON.parse(JSON.stringify(value))
+
+export const buildQuotaUsers = (count) =>
+  Array.from({ length: count }, (_, index) => ({
+    ...companyUserItem,
+    id: `quota-user-${index + 1}`,
+    username: `quota-${index + 1}@acme.test`,
+    full_name: `Quota User ${index + 1}`,
+  }))
+
+export const accueilSummaryResponse = {
+  total_annual_kwh: 125000,
+  monthly_avg_kwh: 10416,
+  daily_avg_kwh: 342,
+  estimated_cost_eur: 15000,
+  table: [
+    {
+      building: 'Campus A',
+      consumption_kwh: 76000,
+      level: 0,
+    },
+    {
+      building: 'Campus B',
+      consumption_kwh: 49000,
+      level: 1,
+    },
+  ],
+}
+
+export const dashboardSummaryResponse = {
+  charts: {
+    consumption_by_building: [{ batiment: 'Campus A', kwh: 76000 }],
+    usage_distribution: [{ usage: 'HVAC', kwh: 32000 }],
+    hours_distribution: [
+      { label: 'Heures ouvrees', kwh: 90000 },
+      { label: 'Hors heures', kwh: 35000 },
+    ],
+    fluid_distribution: [{ fluide: 'Electricite', kwh: 125000 }],
+  },
+  table: [
+    {
+      compteur: 'MTR-001',
+      batiment: 'Campus A',
+      fluide: 'Electricite',
+      usage: 'HVAC',
+      consommation_kwh: 76000,
+    },
+  ],
+}
+
+export const kpiResponse = {
+  total_consumption_kwh: 125000,
+  display_consumption: 125000,
+  energy_unit: 'kWh',
+  estimated_cost: 15000,
+  currency: 'USD',
+  tariff_per_kwh: 0.12,
+  carbon_tco2e: 31.25,
+  carbon_kg_co2e: 31250,
+  building_count: 2,
+  period: {
+    start_date: '2024-01-01',
+    end_date: '2024-01-31',
+  },
+}
+
+export const trendsResponse = {
+  energy_unit: 'kWh',
+  last_24h: {
+    points: [
+      {
+        timestamp: '2024-01-01T00:00:00.000Z',
+        consumption_kwh: 25,
+        display_consumption: 25,
+      },
+      {
+        timestamp: '2024-01-01T01:00:00.000Z',
+        consumption_kwh: 28,
+        display_consumption: 28,
+      },
+    ],
+  },
+  weekly: {
+    current_week_start: '2024-01-01',
+    current_week_end: '2024-01-07',
+    points: [
+      {
+        label: 'Lun',
+        current_date: '2024-01-01',
+        previous_date: '2023-12-25',
+        current_display_consumption: 900,
+        previous_display_consumption: 850,
+      },
+    ],
+  },
+}
+
+export const buildingRangeResponse = {
+  min_date: '2024-01-01',
+  max_date: '2024-01-07',
+}
+
+export const monitoringGraphsResponse = {
+  series: [
+    { timestamp: '2024-01-01T00:00:00.000Z', value: 25 },
+    { timestamp: '2024-01-02T00:00:00.000Z', value: 32 },
+  ],
+  vacances: [],
+}
+
+export const monitoringHeatmapResponse = {
+  hours: ['00:00', '01:00'],
+  days: ['Lun', 'Mar'],
+  values: [
+    [1, 2],
+    [3, 4],
+  ],
+}
+
+export const monitoringCalendarResponse = {
+  daily: [
+    { date: '2024-01-01', value: 25 },
+    { date: '2024-01-02', value: 28 },
+  ],
+  stats: {
+    days: 2,
+    mean: 26.5,
+    max: 28,
+    min: 25,
+  },
+}
+
+export const monitoringBoxplotsResponse = {
+  days_order: ['Lundi', 'Mardi'],
+  series: {
+    Lundi: [20, 22, 25],
+    Mardi: [24, 27, 30],
+  },
+}
+
+export const profilesResponse = {
+  profiles: {
+    daily_profile: [
+      {
+        Jour_Semaine: 'Lundi',
+        Heure: '00:00',
+        Energie_periode_kWh: 12,
+      },
+    ],
+    weekly_month_profile: [
+      {
+        Mois: 'Janvier',
+        Jour_Semaine: 'Lundi',
+        Energie_periode_kWh: 120,
+      },
+    ],
+    monthly_year_profile: [
+      {
+        Annee: 2024,
+        Mois: 'Janvier',
+        Energie_periode_kWh: 1200,
+      },
+    ],
+  },
+}
+
+export const powerResponse = {
+  daily: [
+    {
+      date: '2024-01-01',
+      puissance_max_kw: 84,
+    },
+  ],
+  threshold_kw: 100,
+  alerts: {
+    count: 0,
+  },
+  stats: {
+    avg_power_kw: 70,
+    max_power_kw: 84,
+    most_common_peak_hour: 15,
+    conformity_rate_pct: 99,
+  },
+}
+
+export const powerComparisonResponse = {
+  series: [
+    {
+      date: '2024-01-07',
+      points: [
+        {
+          hour_float: 0,
+          power_kw: 10,
+        },
+      ],
+    },
+  ],
+}
+
+export const periodComparisonResponse = {
+  metrics: {
+    names: ['Periode A', 'Periode B'],
+    total_evolution_pct: 8,
+    avg_daily_evolution_pct: 5,
+    max_evolution_pct: 10,
+    total_consumption: [1200, 1296],
+    avg_daily_consumption: [171, 185],
+    max_consumption: [220, 242],
+  },
+}
+
+export const buildingComparisonResponse = {
+  missing_superficies: [],
+  series: [
+    {
+      label: 'Campus A',
+      points: [{ timestamp: '2024-01-01T00:00:00.000Z', value: 25 }],
+    },
+  ],
+  insights: {
+    ranked: [
+      {
+        label: 'Campus A',
+        total_energy: 1200,
+        mean_energy: 171,
+        mean_power: 42,
+        superficie: 1000,
+      },
+    ],
+  },
+}
+
+export const nilmResponse = {
+  total_series: [{ timestamp: '2024-01-01T00:00:00.000Z', value: 25 }],
+  reconstruction_series: [
+    { timestamp: '2024-01-01T00:00:00.000Z', value: 24 },
+  ],
+  components: [
+    {
+      name: 'HVAC',
+      color: '#1f77b4',
+      series: [{ timestamp: '2024-01-01T00:00:00.000Z', value: 10 }],
+    },
+  ],
+  stats: {
+    components: [{ name: 'HVAC', total_kwh: 10 }],
+  },
+}
+
+Cypress.Commands.add('loginByApi', (response = loginResponse) => {
+  cy.window().then((win) => {
+    win.localStorage.setItem('vk_access_token', response.access_token)
+    win.localStorage.setItem('vk_refresh_token', response.refresh_token)
+  })
+})
+
+Cypress.Commands.add('visitAuthenticated', (path, user = adminUser) => {
+  cy.intercept('GET', '/api/v1/auth/me', user).as('me')
+  cy.visit(path, {
+    onBeforeLoad(win) {
+      win.localStorage.setItem('vk_access_token', loginResponse.access_token)
+      win.localStorage.setItem('vk_refresh_token', loginResponse.refresh_token)
+    },
+  })
+  cy.wait('@me')
+})
+
+Cypress.Commands.add('stubAdminCatalog', (options = {}) => {
+  const tenants = options.tenants || tenantsResponse
+  const buildings = options.buildings || buildingsResponse
+  const users = options.users || usersResponse
+
+  cy.intercept('GET', '/api/v1/tenants', tenants).as('tenants')
+  cy.intercept('GET', '/api/v1/admin/companies', tenants).as('companies')
+  cy.intercept('GET', '/api/v1/buildings', buildings).as('buildings')
+  cy.intercept('GET', '/api/v1/buildings/*/range', buildingRangeResponse).as(
+    'buildingRange',
+  )
+  cy.intercept('GET', '/api/v1/users', users).as('users')
+})
+
+Cypress.Commands.add('stubAnalyticsScreens', () => {
+  cy.intercept('GET', '/api/v1/accueil/summary', accueilSummaryResponse)
+  cy.intercept('GET', '/api/v1/dashboard-multi/summary', dashboardSummaryResponse)
+  cy.intercept('GET', '/api/v1/analytics/kpis*', kpiResponse)
+  cy.intercept('GET', '/api/v1/analytics/trends*', trendsResponse)
+  cy.intercept('GET', '/api/v1/monitoring/graphs*', monitoringGraphsResponse)
+  cy.intercept('GET', '/api/v1/monitoring/heatmap*', monitoringHeatmapResponse)
+  cy.intercept('GET', '/api/v1/monitoring/calendar*', monitoringCalendarResponse)
+  cy.intercept('GET', '/api/v1/monitoring/boxplots*', monitoringBoxplotsResponse)
+  cy.intercept('GET', '/api/v1/profils*', profilesResponse)
+  cy.intercept('GET', '/api/v1/puissance*', powerResponse)
+  cy.intercept(
+    'GET',
+    '/api/v1/monitoring/comparaison-puissance*',
+    powerComparisonResponse,
+  ).as('powerComparison')
+  cy.intercept(
+    'GET',
+    '/api/v1/traitement/comparaison-periode*',
+    periodComparisonResponse,
+  ).as('periodComparison')
+  cy.intercept(
+    'GET',
+    '/api/v1/traitement/batiments*',
+    buildingComparisonResponse,
+  ).as('buildingComparison')
+  cy.intercept('POST', '/api/v1/ia/nilm', nilmResponse)
+})
+
+Cypress.Commands.add('stubTenantConfiguration', () => {
+  cy.intercept('GET', '/api/v1/tenants/*/config', tenantConfigResponse).as(
+    'tenantConfig',
+  )
+})
+
+Cypress.Commands.add('stubAzureDataSource', () => {
+  cy.intercept(
+    { method: 'GET', pathname: '/api/v1/data-sources' },
+    azureDataSourceResponse,
+  )
+  cy.intercept(
+    { method: 'GET', pathname: '/api/v1/data-sources/files' },
+    dataSourceFilesResponse,
+  )
+  cy.intercept(
+    { method: 'GET', pathname: '/api/v1/data-sources/sync/history' },
+    { items: [] },
+  )
+})

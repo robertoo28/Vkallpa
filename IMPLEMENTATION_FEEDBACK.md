@@ -104,6 +104,7 @@ debugging notes.
 - Action next time: Try `docker compose up -d mongo` first; if the Docker
   engine is unavailable, run a manual API smoke that creates an Enedis tenant
   and verifies PRMs, generated consumption, buildings, and date ranges.
+
 ### 2026-05-22 - Documentation - Screenshot table layout
 - Context: Thesis screenshots with long user emails and role labels made table
   columns look tight during document capture.
@@ -112,3 +113,20 @@ debugging notes.
 - Action next time: Before capturing UI evidence, test realistic long text in
   tables and adjust wrapping, column width, or overflow behavior so screenshots
   remain readable.
+
+### 2026-05-24 - Test coverage - Rebase before Cypress assertions
+- Context: The remote feature branch advanced with French UI copy while Cypress
+  component and e2e tests were being added locally.
+- Feedback: Text-based Cypress assertions can become stale when a shared branch
+  receives UI copy changes before delivery.
+- Action next time: Fetch and rebase before final Cypress verification, then
+  align visible-text assertions with the current UI language or prefer stable
+  selectors where the product already provides them.
+
+### 2026-05-25 - Cypress E2E - Stable editable row keys
+- Context: The Enedis PRM input kept only the first typed digit during Cypress
+  E2E because the editable PRM value was also used as the React row key.
+- Feedback: Inputs inside dynamic rows should not use editable field values as
+  React keys; re-mounting breaks typing, focus, and realistic browser flows.
+- Action next time: Use stable IDs for dynamic row keys, or fall back to the
+  row index only when the list is local UI state and has no persisted ID.

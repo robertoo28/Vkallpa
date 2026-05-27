@@ -241,8 +241,8 @@ const UsersAdmin = () => {
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {!formOpen && error && <div className="panel error">{error}</div>}
+      {!formOpen && notice && <div className="panel success">{notice}</div>}
 
       <section className="panel">
         <div className="panel-header">
@@ -307,6 +307,9 @@ const UsersAdmin = () => {
                 Fermer
               </button>
             </div>
+
+            {error && <div className="panel error">{error}</div>}
+            {notice && <div className="panel success">{notice}</div>}
 
             <form className="admin-form" onSubmit={handleSubmit}>
               <div>
