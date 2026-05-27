@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
+import ChartSkeleton from '../components/ChartSkeleton.jsx'
+
+const buildComparisonPath = ({ building, comparisons, referenceDate }) => {
+  const params = new URLSearchParams()
+  params.append('building', building)
+  params.append('reference_date', referenceDate)
+  comparisons
+    .filter(Boolean)
+    .forEach((date) => params.append('comparison_dates', date))
+
+  return `/monitoring/comparaison-puissance?${params.toString()}`
+}
 
 const ComparaisonPuissance = () => {
   const [buildings, setBuildings] = useState([])
@@ -9,6 +21,7 @@ const ComparaisonPuissance = () => {
   const [referenceDate, setReferenceDate] = useState('')
   const [comparisons, setComparisons] = useState(['', '', '', ''])
   const [data, setData] = useState(null)
+  const [compareLoading, setCompareLoading] = useState(false)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -33,16 +46,20 @@ const ComparaisonPuissance = () => {
   }, [building])
 
   const handleCompare = async () => {
-    if (!referenceDate) return
-    const params = new URLSearchParams()
-    params.append('building', building)
-    params.append('reference_date', referenceDate)
-    comparisons.filter(Boolean).forEach((d) => params.append('comparison_dates', d))
+    if (!referenceDate || compareLoading) return
+
+    setCompareLoading(true)
+    setError(null)
+
     try {
-      const res = await apiFetch(`/monitoring/comparaison-puissance?${params.toString()}`)
+      const res = await apiFetch(
+        buildComparisonPath({ building, comparisons, referenceDate }),
+      )
       setData(res)
     } catch {
       setError('Impossible de comparer les jours.')
+    } finally {
+      setCompareLoading(false)
     }
   }
 
@@ -54,9 +71,9 @@ const ComparaisonPuissance = () => {
         <div>
           <label>Bâtiment</label>
           <select value={building} onChange={(e) => setBuilding(e.target.value)}>
-            {buildings.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
+            {buildings.map((buildingItem) => (
+              <option key={buildingItem.id} value={buildingItem.id}>
+                {buildingItem.label}
               </option>
             ))}
           </select>
@@ -71,15 +88,19 @@ const ComparaisonPuissance = () => {
             onChange={(e) => setReferenceDate(e.target.value)}
           />
         </div>
-        <button className="btn-primary" onClick={handleCompare}>
-          Comparer
+        <button
+          className="btn-primary"
+          disabled={compareLoading}
+          onClick={handleCompare}
+        >
+          {compareLoading ? 'Comparaison...' : 'Comparer'}
         </button>
       </section>
 
       <section className="panel grid-2">
-        {comparisons.map((value, idx) => (
-          <div key={idx}>
-            <label>Jour {idx + 2}</label>
+        {comparisons.map((value, index) => (
+          <div key={index}>
+            <label>Jour {index + 2}</label>
             <input
               type="date"
               value={value}
@@ -87,7 +108,7 @@ const ComparaisonPuissance = () => {
               max={range?.max_date || ''}
               onChange={(e) => {
                 const next = [...comparisons]
-                next[idx] = e.target.value
+                next[index] = e.target.value
                 setComparisons(next)
               }}
             />
@@ -95,7 +116,14 @@ const ComparaisonPuissance = () => {
         ))}
       </section>
 
-      {data && (
+      {compareLoading && (
+        <section className="panel">
+          <h3>Comparaison Puissance Journalière</h3>
+          <ChartSkeleton height={420} />
+        </section>
+      )}
+
+      {data && !compareLoading && (
         <section className="panel">
           <h3>Comparaison Puissance Journalière</h3>
           <Plot
@@ -103,8 +131,8 @@ const ComparaisonPuissance = () => {
               type: 'scatter',
               mode: 'lines+markers',
               name: series.date,
-              x: series.points.map((p) => p.hour_float),
-              y: series.points.map((p) => p.power_kw),
+              x: series.points.map((point) => point.hour_float),
+              y: series.points.map((point) => point.power_kw),
             }))}
             layout={{
               height: 420,

@@ -139,3 +139,10 @@ debugging notes.
   by the response instead of summing the whole dataframe.
 - Action next time: For Pandas resample/groupby code, select target numeric
   columns explicitly and add regression coverage with non-numeric metadata.
+### 2026-05-26 - Chart loading skeletons - Visual QA fallback
+- Context: Docker was unavailable during frontend visual verification, so the
+  full backend login and data flow could not run locally.
+- Feedback: UI-only loading states can still be visually checked by mounting
+  the real component and CSS in a temporary Vite-served harness.
+- Action next time: Use the temporary harness only for manual verification,
+  remove it before delivery, and still run lint, build, and component tests.
