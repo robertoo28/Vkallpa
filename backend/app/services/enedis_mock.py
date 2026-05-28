@@ -23,6 +23,7 @@ from ..core.mongo import (
 )
 from ..data_sources.schemas import EnedisUsagePointRequest, SyncFrequency
 from .data_repository import AzureDataError, BuildingAccessError
+from .enedis_reference_profiles import get_reference_load_ratio
 
 ENEDIS_SOURCE_TYPE = "enedis_mock"
 LOAD_CURVE_MEASURE = "load_curve"
@@ -267,6 +268,13 @@ def _stable_factor(*parts: object, lower: float, upper: float) -> float:
     return lower + (upper - lower) * _stable_unit_interval(*parts)
 
 
+def _stable_gaussian(*parts: object, mean: float = 0.0, stddev: float = 1.0) -> float:
+    first = max(_stable_unit_interval(*parts, "gaussian-a"), 1e-9)
+    second = _stable_unit_interval(*parts, "gaussian-b")
+    z_score = math.sqrt(-2 * math.log(first)) * math.cos(math.tau * second)
+    return mean + stddev * z_score
+
+
 def _gaussian_peak(hour: float, center: float, width: float) -> float:
     return math.exp(-((hour - center) ** 2) / (2 * width**2))
 
@@ -311,6 +319,19 @@ def _daily_load_ratio(point: dict[str, Any], hour: float) -> float:
     )
 
 
+def _blended_load_ratio(point: dict[str, Any], timestamp: datetime) -> float:
+    hour = timestamp.hour + timestamp.minute / 60
+    synthetic_ratio = _daily_load_ratio(point, hour)
+    reference_ratio = get_reference_load_ratio(
+        point,
+        timestamp,
+        _usage_profile(point),
+    )
+    if reference_ratio is None:
+        return synthetic_ratio
+    return 0.68 * reference_ratio + 0.32 * synthetic_ratio
+
+
 def _calendar_factor(timestamp: datetime) -> float:
     weekday = timestamp.weekday()
     if weekday < 5:
@@ -337,7 +358,8 @@ def _seasonal_factor(timestamp: datetime) -> float:
 
 def _daily_weather_factor(point: dict[str, Any], timestamp: datetime) -> float:
     date_key = timestamp.date().isoformat()
-    return _stable_factor(point["prm"], date_key, "weather", lower=0.92, upper=1.11)
+    jitter = _stable_gaussian(point["prm"], date_key, "weather", stddev=0.055)
+    return max(0.88, min(1.14, 1.0 + jitter))
 
 
 def _intra_day_noise_factor(point: dict[str, Any], timestamp: datetime) -> float:
@@ -351,12 +373,11 @@ def _intra_day_noise_factor(point: dict[str, Any], timestamp: datetime) -> float
         + 0.035 * math.sin(hour_angle * 3 + phase_a)
         + 0.020 * math.sin(hour_angle * 9 + phase_b)
     )
-    jitter = _stable_factor(
+    jitter = _stable_gaussian(
         point["prm"],
         timestamp.isoformat(),
         "jitter",
-        lower=-0.035,
-        upper=0.040,
+        stddev=0.027,
     )
     return max(0.88, min(1.12, wave + jitter))
 
@@ -385,7 +406,6 @@ def _event_factor(point: dict[str, Any], timestamp: datetime) -> float:
 
 def _mock_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
     subscribed = max(float(point.get("subscribed_power_kva") or 36), MIN_POWER_KW)
-    hour = timestamp.hour + timestamp.minute / 60
     site_factor = _stable_factor(
         point["prm"],
         point.get("building_id", ""),
@@ -396,7 +416,7 @@ def _mock_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
     power_kw = (
         subscribed
         * site_factor
-        * _daily_load_ratio(point, hour)
+        * _blended_load_ratio(point, timestamp)
         * _calendar_factor(timestamp)
         * _seasonal_factor(timestamp)
         * _daily_weather_factor(point, timestamp)
