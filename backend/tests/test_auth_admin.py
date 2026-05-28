@@ -1052,6 +1052,146 @@ def test_analytics_kpis_falls_back_to_repository_data(
     assert payload["carbon_tco2e"] == pytest.approx(0.006)
 
 
+def test_analytics_heatmap_builds_repository_sites(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "repo-heatmap",
+            "name": "Repository Heatmap",
+            "allowed_building_ids": ["alpha.xlsx", "beta.xlsx"],
+            "admin_username": "repo-heatmap-admin@example.com",
+            "admin_full_name": "Repository Heatmap Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    company_admin = login(client, "repo-heatmap-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/heatmap?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["source"] == "repository"
+    assert payload["period"] == {
+        "start_date": "2024-01-01",
+        "end_date": "2024-01-01",
+    }
+    assert payload["site_count"] == 2
+    assert payload["total_consumption_kwh"] == pytest.approx(48.0)
+    assert [site["label"] for site in payload["sites"]] == ["alpha", "beta"]
+    assert all(site["location_source"] == "estimated" for site in payload["sites"])
+    assert all(site["level"] == "red" for site in payload["sites"])
+
+
+def test_analytics_heatmap_uses_enedis_coordinates_and_levels(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-heatmap",
+            "name": "Enedis Heatmap",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "enedis-heatmap-admin@example.com",
+            "admin_full_name": "Enedis Heatmap Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    payload = build_enedis_source_payload("enedis-heatmap")
+    payload["usage_points"] = [
+        {
+            "prm": "12345678901234",
+            "building_id": "low-campus",
+            "label": "Low Campus",
+            "authorization_status": "active",
+            "meter_type": "Linky",
+            "segment": "C5",
+            "subscribed_power_kva": 12,
+            "address": "1 Rue Basse",
+            "latitude": 43.601,
+            "longitude": 1.441,
+        },
+        {
+            "prm": "12345678901235",
+            "building_id": "high-campus",
+            "label": "High Campus",
+            "authorization_status": "active",
+            "meter_type": "Linky",
+            "segment": "C5",
+            "subscribed_power_kva": 120,
+            "address": "2 Rue Haute",
+            "latitude": 43.61,
+            "longitude": 1.452,
+        },
+    ]
+    saved = client.put(
+        "/api/v1/data-sources",
+        headers=admin_headers,
+        json=payload,
+    )
+    assert saved.status_code == 200, saved.text
+
+    sync = client.post(
+        "/api/v1/data-sources/sync",
+        headers=admin_headers,
+        json={
+            "tenant_id": "enedis-heatmap",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-01",
+        },
+    )
+    assert sync.status_code == 200, sync.text
+
+    company_admin = login(client, "enedis-heatmap-admin@example.com", "secret1")
+    response = client.get(
+        "/api/v1/analytics/heatmap?start_date=2024-01-01&end_date=2024-01-01",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    sites = result["sites"]
+    assert result["source"] == "enedis_mock"
+    assert result["site_count"] == 2
+    assert sites[0]["id"] == "high-campus"
+    assert sites[0]["label"] == "High Campus"
+    assert sites[0]["level"] == "red"
+    assert sites[0]["location_source"] == "configured"
+    assert sites[0]["latitude"] == pytest.approx(43.61)
+    assert sites[0]["longitude"] == pytest.approx(1.452)
+    assert sites[1]["id"] == "low-campus"
+    assert sites[1]["level"] == "green"
+    assert sites[1]["total_consumption_kwh"] < sites[0]["total_consumption_kwh"]
+
+
+def test_analytics_heatmap_requires_tenant_id_for_vkallpa_admin(
+    client: TestClient,
+) -> None:
+    admin = login(client, "admin", "admin")
+    response = client.get(
+        "/api/v1/analytics/heatmap",
+        headers=auth_headers(admin["access_token"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "tenant_id is required"
+
+
 def test_analytics_trends_builds_repository_24h_and_weekly_series(
     client: TestClient,
 ) -> None:

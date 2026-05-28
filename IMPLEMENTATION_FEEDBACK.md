@@ -146,3 +146,11 @@ debugging notes.
   the real component and CSS in a temporary Vite-served harness.
 - Action next time: Use the temporary harness only for manual verification,
   remove it before delivery, and still run lint, build, and component tests.
+
+### 2026-05-28 - KAN-25 - Leaflet navigation stability
+- Context: Cypress caught a Leaflet `_leaflet_pos` error when the dashboard map
+  was remounted quickly between E2E visits.
+- Feedback: Leaflet zoom/fade transitions can outlive a React route teardown in
+  fast headless navigation.
+- Action next time: Disable map animations for dashboard Leaflet widgets, use
+  non-image markers, and keep an E2E that visits the route more than once.

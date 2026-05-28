@@ -1,8 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import L from 'leaflet'
 import Plot from 'react-plotly.js'
+import 'leaflet/dist/leaflet.css'
+
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+
+const HEATMAP_LEVELS = {
+  green: {
+    fill: '#4eb474',
+    label: 'Vert',
+    stroke: '#2c7a4b',
+  },
+  yellow: {
+    fill: '#ffcc00',
+    label: 'Jaune',
+    stroke: '#b18400',
+  },
+  red: {
+    fill: '#ff6b6b',
+    label: 'Rouge',
+    stroke: '#b73c3c',
+  },
+}
 
 const formatNumber = (value, maximumFractionDigits = 0) => {
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits }).format(value || 0)
@@ -16,6 +37,13 @@ const formatCurrency = (value, currency) => {
   }).format(value || 0)
 }
 
+const formatPercent = (value) => {
+  return new Intl.NumberFormat('fr-FR', {
+    maximumFractionDigits: 1,
+    style: 'percent',
+  }).format(value || 0)
+}
+
 const buildKpiPath = ({ endDate, startDate, tenantId }) => {
   const params = new URLSearchParams()
   if (tenantId) params.set('tenant_id', tenantId)
@@ -24,6 +52,16 @@ const buildKpiPath = ({ endDate, startDate, tenantId }) => {
 
   const query = params.toString()
   return `/analytics/kpis${query ? `?${query}` : ''}`
+}
+
+const buildHeatmapPath = ({ endDate, startDate, tenantId }) => {
+  const params = new URLSearchParams()
+  if (tenantId) params.set('tenant_id', tenantId)
+  if (startDate) params.set('start_date', startDate)
+  if (endDate) params.set('end_date', endDate)
+
+  const query = params.toString()
+  return `/analytics/heatmap${query ? `?${query}` : ''}`
 }
 
 const buildTrendsPath = ({ tenantId }) => {
@@ -38,19 +76,119 @@ const getSeriesValue = (value) => {
   return typeof value === 'number' ? value : null
 }
 
+const getHeatmapLevel = (level) => {
+  return HEATMAP_LEVELS[level] || HEATMAP_LEVELS.green
+}
+
+const buildPopup = (site, energyUnit) => {
+  const popup = L.DomUtil.create('div', 'heatmap-popup')
+  const title = L.DomUtil.create('strong', '', popup)
+  title.textContent = site.label
+  const consumption = L.DomUtil.create('span', '', popup)
+  consumption.textContent = `${formatNumber(site.display_consumption, 1)} ${energyUnit}`
+  return popup
+}
+
+const EnergyHeatmapMap = ({ center, energyUnit, onSelectSite, selectedSiteId, sites }) => {
+  const containerRef = useRef(null)
+  const layerRef = useRef(null)
+  const mapRef = useRef(null)
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return undefined
+
+    const map = L.map(containerRef.current, {
+      attributionControl: true,
+      fadeAnimation: false,
+      markerZoomAnimation: false,
+      scrollWheelZoom: false,
+      zoomAnimation: false,
+    }).setView(
+      [center?.latitude || 43.6047, center?.longitude || 1.4442],
+      12,
+      { animate: false },
+    )
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map)
+
+    mapRef.current = map
+    layerRef.current = L.layerGroup().addTo(map)
+
+    return () => {
+      map.remove()
+      mapRef.current = null
+      layerRef.current = null
+    }
+  }, [center?.latitude, center?.longitude])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const layer = layerRef.current
+    if (!map || !layer) return
+
+    layer.clearLayers()
+
+    if (sites.length === 0) {
+      map.setView(
+        [center?.latitude || 43.6047, center?.longitude || 1.4442],
+        12,
+        { animate: false },
+      )
+      return
+    }
+
+    const bounds = []
+    sites.forEach((site) => {
+      const level = getHeatmapLevel(site.level)
+      const selected = site.id === selectedSiteId
+      const marker = L.circleMarker([site.latitude, site.longitude], {
+        color: level.stroke,
+        fillColor: level.fill,
+        fillOpacity: selected ? 0.95 : 0.78,
+        radius: selected ? 15 : 11,
+        weight: selected ? 4 : 2,
+      })
+
+      marker.bindPopup(buildPopup(site, energyUnit))
+      marker.on('click', () => onSelectSite(site.id))
+      marker.addTo(layer)
+      bounds.push([site.latitude, site.longitude])
+
+      if (selected) {
+        marker.openPopup()
+      }
+    })
+
+    if (bounds.length === 1) {
+      map.setView(bounds[0], 13, { animate: false })
+    } else {
+      map.fitBounds(bounds, { animate: false, maxZoom: 14, padding: [36, 36] })
+    }
+    window.setTimeout(() => map.invalidateSize(), 0)
+  }, [center?.latitude, center?.longitude, energyUnit, onSelectSite, selectedSiteId, sites])
+
+  return <div className="heatmap-map" data-testid="energy-heatmap-map" ref={containerRef} />
+}
+
 const DashboardMulti = () => {
   const { user } = useAuth()
   const [data, setData] = useState(null)
   const [kpis, setKpis] = useState(null)
+  const [heatmap, setHeatmap] = useState(null)
   const [trends, setTrends] = useState(null)
   const [tenants, setTenants] = useState([])
   const [selectedTenant, setSelectedTenant] = useState('')
+  const [selectedHeatmapSiteId, setSelectedHeatmapSiteId] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [error, setError] = useState(null)
   const [kpiError, setKpiError] = useState(null)
+  const [heatmapError, setHeatmapError] = useState(null)
   const [trendError, setTrendError] = useState(null)
   const [kpiLoading, setKpiLoading] = useState(false)
+  const [heatmapLoading, setHeatmapLoading] = useState(false)
   const [trendLoading, setTrendLoading] = useState(false)
 
   useEffect(() => {
@@ -106,6 +244,38 @@ const DashboardMulti = () => {
     }
 
     loadKpis()
+  }, [endDate, selectedTenant, startDate, user])
+
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadHeatmap = async () => {
+      setHeatmapLoading(true)
+      setHeatmapError(null)
+
+      try {
+        const response = await apiFetch(
+          buildHeatmapPath({
+            endDate,
+            startDate,
+            tenantId: selectedTenant,
+          }),
+        )
+        setHeatmap(response)
+        setSelectedHeatmapSiteId((current) => {
+          const sites = response.sites || []
+          if (sites.some((site) => site.id === current)) return current
+          return sites[0]?.id || ''
+        })
+      } catch {
+        setHeatmapError('Impossible de charger la carte de chaleur.')
+      } finally {
+        setHeatmapLoading(false)
+      }
+    }
+
+    loadHeatmap()
   }, [endDate, selectedTenant, startDate, user])
 
   useEffect(() => {
@@ -174,6 +344,12 @@ const DashboardMulti = () => {
   const weeklyTrend = trends?.weekly?.points || []
   const trendUnit = trends?.energy_unit || kpis?.energy_unit || 'kWh'
   const trendPending = trendLoading || !trends
+  const heatmapSites = heatmap?.sites || []
+  const heatmapUnit = heatmap?.energy_unit || kpis?.energy_unit || 'kWh'
+  const heatmapPending = heatmapLoading || !heatmap
+  const selectedHeatmapSite =
+    heatmapSites.find((site) => site.id === selectedHeatmapSiteId) ||
+    heatmapSites[0]
 
   return (
     <div className="page">
@@ -270,6 +446,116 @@ const DashboardMulti = () => {
                   kpis?.period?.end_date || 'Fin'
                 }`}
           </span>
+        </div>
+      </section>
+
+      {heatmapError && <div className="panel error">{heatmapError}</div>}
+
+      <section className="heatmap-layout">
+        <div className="panel heatmap-panel">
+          <div className="panel-header">
+            <div>
+              <h3>Carte de chaleur par site</h3>
+              <p className="panel-subtitle">
+                {heatmapPending
+                  ? '...'
+                  : `${formatNumber(heatmap.site_count)} sites - ${formatNumber(
+                      heatmap.total_consumption_kwh,
+                      1,
+                    )} kWh`}
+              </p>
+            </div>
+            <span className="app-chip app-chip-muted">{heatmapUnit}</span>
+          </div>
+          {heatmapPending ? (
+            <ChartSkeleton height={420} />
+          ) : (
+            <EnergyHeatmapMap
+              center={heatmap.center}
+              energyUnit={heatmapUnit}
+              onSelectSite={setSelectedHeatmapSiteId}
+              selectedSiteId={selectedHeatmapSite?.id || ''}
+              sites={heatmapSites}
+            />
+          )}
+        </div>
+
+        <div className="panel heatmap-detail">
+          <div className="panel-header">
+            <div>
+              <h3>Detail site</h3>
+              <p className="panel-subtitle">
+                {heatmap?.period?.start_date || 'Debut'} -{' '}
+                {heatmap?.period?.end_date || 'Fin'}
+              </p>
+            </div>
+          </div>
+          {heatmapPending ? (
+            <ChartSkeleton height={260} />
+          ) : selectedHeatmapSite ? (
+            <>
+              <div className="heatmap-detail-grid">
+                <div>
+                  <span>Site</span>
+                  <strong>{selectedHeatmapSite.label}</strong>
+                </div>
+                <div>
+                  <span>Consommation</span>
+                  <strong>
+                    {formatNumber(selectedHeatmapSite.display_consumption, 1)}{' '}
+                    {heatmapUnit}
+                  </strong>
+                </div>
+                <div>
+                  <span>Niveau</span>
+                  <strong>{getHeatmapLevel(selectedHeatmapSite.level).label}</strong>
+                </div>
+                <div>
+                  <span>Part du total</span>
+                  <strong>{formatPercent(selectedHeatmapSite.share_of_total)}</strong>
+                </div>
+              </div>
+              <div className="heatmap-coordinates">
+                <span>
+                  {selectedHeatmapSite.latitude}, {selectedHeatmapSite.longitude}
+                </span>
+                <span>
+                  {selectedHeatmapSite.location_source === 'configured'
+                    ? 'Coordonnees configurees'
+                    : 'Coordonnees estimees'}
+                </span>
+              </div>
+              <div className="heatmap-site-list">
+                {heatmapSites.map((site) => {
+                  const level = getHeatmapLevel(site.level)
+                  return (
+                    <button
+                      className={`heatmap-site-button ${
+                        site.id === selectedHeatmapSite.id ? 'active' : ''
+                      }`}
+                      key={site.id}
+                      onClick={() => setSelectedHeatmapSiteId(site.id)}
+                      type="button"
+                    >
+                      <span
+                        className="heatmap-level-dot"
+                        style={{ backgroundColor: level.fill }}
+                      />
+                      <span>
+                        <strong>{site.label}</strong>
+                        <small>{level.label}</small>
+                      </span>
+                      <b>
+                        {formatNumber(site.display_consumption, 1)} {heatmapUnit}
+                      </b>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="heatmap-empty">Aucun site disponible</div>
+          )}
         </div>
       </section>
 

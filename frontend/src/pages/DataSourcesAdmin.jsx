@@ -35,6 +35,8 @@ const emptyUsagePoint = {
   segment: 'C5',
   subscribed_power_kva: 36,
   address: '',
+  latitude: '',
+  longitude: '',
 }
 
 const mappingFields = [
@@ -66,6 +68,11 @@ const cleanMapping = (mapping) =>
     Object.entries(mapping).map(([key, value]) => [key, value || null]),
   )
 
+const cleanOptionalNumber = (value) => {
+  if (value === '' || value === null || value === undefined) return null
+  return Number(value)
+}
+
 const cleanUsagePoint = (usagePoint) => ({
   prm: usagePoint.prm,
   building_id: usagePoint.building_id,
@@ -75,6 +82,8 @@ const cleanUsagePoint = (usagePoint) => ({
   segment: usagePoint.segment || 'C5',
   subscribed_power_kva: Number(usagePoint.subscribed_power_kva || 0),
   address: usagePoint.address || null,
+  latitude: cleanOptionalNumber(usagePoint.latitude),
+  longitude: cleanOptionalNumber(usagePoint.longitude),
 })
 
 const formatDateTime = (value) => {
@@ -696,6 +705,32 @@ const DataSourcesAdmin = () => {
                         'subscribed_power_kva',
                         event.target.value,
                       )
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Latitude</label>
+                  <input
+                    max="90"
+                    min="-90"
+                    step="0.000001"
+                    type="number"
+                    value={usagePoint.latitude ?? ''}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'latitude', event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Longitude</label>
+                  <input
+                    max="180"
+                    min="-180"
+                    step="0.000001"
+                    type="number"
+                    value={usagePoint.longitude ?? ''}
+                    onChange={(event) =>
+                      handleUsagePointChange(index, 'longitude', event.target.value)
                     }
                   />
                 </div>
