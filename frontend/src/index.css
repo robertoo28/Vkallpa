@@ -322,6 +322,126 @@ a {
   gap: 16px;
 }
 
+.heatmap-layout {
+  display: grid;
+  grid-template-columns: minmax(360px, 1.4fr) minmax(300px, 0.6fr);
+  gap: 16px;
+}
+
+.heatmap-panel,
+.heatmap-detail {
+  min-width: 0;
+}
+
+.heatmap-map {
+  width: 100%;
+  min-height: 420px;
+  overflow: hidden;
+  border: 1px solid #dfe8ea;
+  border-radius: 12px;
+  background: #eef3f4;
+}
+
+.heatmap-popup {
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+}
+
+.heatmap-popup strong {
+  color: var(--teal);
+}
+
+.heatmap-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.heatmap-detail-grid div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.heatmap-detail-grid span,
+.heatmap-coordinates span,
+.heatmap-site-button small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.heatmap-detail-grid strong {
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+
+.heatmap-coordinates {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+
+.heatmap-site-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.heatmap-site-button {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid #dfe8ea;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--text);
+  cursor: pointer;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.heatmap-site-button.active {
+  border-color: var(--teal);
+  background: rgba(12, 50, 60, 0.06);
+}
+
+.heatmap-site-button span:not(.heatmap-level-dot) {
+  display: grid;
+  min-width: 0;
+}
+
+.heatmap-site-button strong {
+  overflow-wrap: anywhere;
+}
+
+.heatmap-site-button b {
+  color: var(--teal);
+  white-space: nowrap;
+}
+
+.heatmap-level-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px rgba(12, 50, 60, 0.08);
+}
+
+.heatmap-empty {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f7fafb;
+  color: var(--muted);
+}
+
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -1019,6 +1139,10 @@ button:disabled {
   }
 
   .data-source-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .heatmap-layout {
     grid-template-columns: 1fr;
   }
 

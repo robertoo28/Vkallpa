@@ -125,6 +125,8 @@ export const enedisDataSourceResponse = {
       segment: 'C5',
       subscribed_power_kva: 36,
       address: 'Campus A',
+      latitude: 43.599,
+      longitude: 1.441,
     },
   ],
 }
@@ -285,6 +287,55 @@ export const kpiResponse = {
     start_date: '2024-01-01',
     end_date: '2024-01-31',
   },
+}
+
+export const heatmapResponse = {
+  source: 'repository',
+  energy_unit: 'kWh',
+  total_consumption_kwh: 200000,
+  site_count: 2,
+  center: {
+    latitude: 43.6045,
+    longitude: 1.4465,
+  },
+  period: {
+    start_date: '2024-01-01',
+    end_date: '2024-01-31',
+  },
+  sites: [
+    {
+      id: 'building-b',
+      label: 'Campus B',
+      latitude: 43.61,
+      longitude: 1.452,
+      location_source: 'configured',
+      level: 'red',
+      relative_consumption: 1,
+      share_of_total: 0.6,
+      total_consumption_kwh: 120000,
+      display_consumption: 120000,
+      period: {
+        start_date: '2024-01-01',
+        end_date: '2024-01-31',
+      },
+    },
+    {
+      id: 'building-a',
+      label: 'Campus A',
+      latitude: 43.599,
+      longitude: 1.441,
+      location_source: 'configured',
+      level: 'green',
+      relative_consumption: 0.35,
+      share_of_total: 0.4,
+      total_consumption_kwh: 80000,
+      display_consumption: 80000,
+      period: {
+        start_date: '2024-01-01',
+        end_date: '2024-01-31',
+      },
+    },
+  ],
 }
 
 export const trendsResponse = {
@@ -512,6 +563,7 @@ Cypress.Commands.add('stubAnalyticsScreens', () => {
     dashboardSummaryResponse,
   ).as('dashboardSummary')
   cy.intercept('GET', '/api/v1/analytics/kpis*', kpiResponse).as('analyticsKpis')
+  cy.intercept('GET', '/api/v1/analytics/heatmap*', heatmapResponse).as('heatmap')
   cy.intercept('GET', '/api/v1/analytics/trends*', trendsResponse).as(
     'analyticsTrends',
   )

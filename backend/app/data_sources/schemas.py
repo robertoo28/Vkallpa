@@ -56,6 +56,8 @@ class EnedisUsagePointRequest(BaseModel):
     segment: EnedisSegment = "C5"
     subscribed_power_kva: float = Field(default=36, ge=0)
     address: str | None = None
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
     @field_validator("prm", "building_id", "label", "meter_type", mode="before")
     @classmethod

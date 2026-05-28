@@ -80,6 +80,8 @@ def serialize_usage_point(doc: dict[str, Any]) -> dict[str, Any]:
         "segment": doc.get("segment", "C5"),
         "subscribed_power_kva": float(doc.get("subscribed_power_kva", 36)),
         "address": doc.get("address"),
+        "latitude": doc.get("latitude"),
+        "longitude": doc.get("longitude"),
         "created_at": _serialize_datetime(doc.get("created_at")),
         "updated_at": _serialize_datetime(doc.get("updated_at")),
     }
@@ -164,6 +166,8 @@ def upsert_usage_points(
             "segment": payload.segment,
             "subscribed_power_kva": payload.subscribed_power_kva,
             "address": payload.address,
+            "latitude": payload.latitude,
+            "longitude": payload.longitude,
             "updated_at": now,
         }
         usage_points.update_one(
