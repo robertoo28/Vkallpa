@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import math
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Literal
@@ -28,6 +29,8 @@ LOAD_CURVE_MEASURE = "load_curve"
 DAILY_CONSUMPTION_MEASURE = "daily_consumption"
 MAX_POWER_MEASURE = "max_power"
 DEFAULT_INTERVAL_MINUTES = 30
+MIN_POWER_KW = 0.05
+MAX_SUBSCRIBED_POWER_RATIO = 0.97
 SyncTrigger = Literal["manual", "scheduled"]
 
 
@@ -251,13 +254,153 @@ def _parse_date(value: str | None, fallback: date) -> date:
         ) from exc
 
 
+def _stable_unit_interval(*parts: object) -> float:
+    raw = "|".join(str(part) for part in parts).encode("utf-8")
+    return int(hashlib.sha256(raw).hexdigest()[:12], 16) / float(16**12)
+
+
+def _stable_factor(*parts: object, lower: float, upper: float) -> float:
+    return lower + (upper - lower) * _stable_unit_interval(*parts)
+
+
+def _gaussian_peak(hour: float, center: float, width: float) -> float:
+    return math.exp(-((hour - center) ** 2) / (2 * width**2))
+
+
+def _usage_profile(point: dict[str, Any]) -> str:
+    descriptor = f"{point.get('building_id', '')} {point.get('label', '')}".lower()
+    if any(term in descriptor for term in ("atelier", "entrepot", "logistique")):
+        return "industrial"
+    if "laboratoire" in descriptor:
+        return "laboratory"
+    if any(term in descriptor for term in ("showroom", "agence", "siege")):
+        return "office"
+    return "campus"
+
+
+def _daily_load_ratio(point: dict[str, Any], hour: float) -> float:
+    profile = _usage_profile(point)
+    if profile == "industrial":
+        return (
+            0.24
+            + 0.20 * _gaussian_peak(hour, 7.5, 1.4)
+            + 0.24 * _gaussian_peak(hour, 13.0, 5.0)
+        )
+    if profile == "laboratory":
+        return (
+            0.29
+            + 0.18 * _gaussian_peak(hour, 9.0, 2.0)
+            + 0.16 * _gaussian_peak(hour, 15.0, 3.2)
+        )
+    if profile == "office":
+        return (
+            0.15
+            + 0.24 * _gaussian_peak(hour, 8.5, 2.0)
+            + 0.22 * _gaussian_peak(hour, 13.5, 4.0)
+            + 0.08 * _gaussian_peak(hour, 18.0, 2.0)
+        )
+    return (
+        0.18
+        + 0.20 * _gaussian_peak(hour, 8.0, 2.2)
+        + 0.22 * _gaussian_peak(hour, 13.5, 4.5)
+        + 0.10 * _gaussian_peak(hour, 18.5, 2.3)
+    )
+
+
+def _calendar_factor(timestamp: datetime) -> float:
+    weekday = timestamp.weekday()
+    if weekday < 5:
+        return 1.04
+    if weekday == 5:
+        return 0.74
+    return 0.58
+
+
+def _seasonal_factor(timestamp: datetime) -> float:
+    day_of_year = timestamp.timetuple().tm_yday
+    winter_angle = (day_of_year - 15) / 365.2425 * math.tau
+    summer_angle = (day_of_year - 205) / 365.2425 * math.tau
+    return (
+        1.0
+        + 0.10 * math.cos(winter_angle)
+        + 0.035
+        * max(
+            0.0,
+            math.cos(summer_angle),
+        )
+    )
+
+
+def _daily_weather_factor(point: dict[str, Any], timestamp: datetime) -> float:
+    date_key = timestamp.date().isoformat()
+    return _stable_factor(point["prm"], date_key, "weather", lower=0.92, upper=1.11)
+
+
+def _intra_day_noise_factor(point: dict[str, Any], timestamp: datetime) -> float:
+    hour = timestamp.hour + timestamp.minute / 60
+    hour_angle = hour / 24 * math.tau
+    date_key = timestamp.date().isoformat()
+    phase_a = _stable_factor(point["prm"], date_key, "phase-a", lower=0, upper=math.tau)
+    phase_b = _stable_factor(point["prm"], date_key, "phase-b", lower=0, upper=math.tau)
+    wave = (
+        1.0
+        + 0.035 * math.sin(hour_angle * 3 + phase_a)
+        + 0.020 * math.sin(hour_angle * 9 + phase_b)
+    )
+    jitter = _stable_factor(
+        point["prm"],
+        timestamp.isoformat(),
+        "jitter",
+        lower=-0.035,
+        upper=0.040,
+    )
+    return max(0.88, min(1.12, wave + jitter))
+
+
+def _event_factor(point: dict[str, Any], timestamp: datetime) -> float:
+    if timestamp.weekday() >= 5:
+        return 1.0
+
+    date_key = timestamp.date().isoformat()
+    score = _stable_unit_interval(point["prm"], date_key, "event")
+    if score < 0.82:
+        return 1.0
+
+    hour = timestamp.hour + timestamp.minute / 60
+    center = _stable_factor(point["prm"], date_key, "event-center", lower=7, upper=18)
+    width = _stable_factor(point["prm"], date_key, "event-width", lower=0.4, upper=1.2)
+    intensity = _stable_factor(
+        point["prm"],
+        date_key,
+        "event-intensity",
+        lower=0.04,
+        upper=0.16,
+    )
+    return 1.0 + intensity * _gaussian_peak(hour, center, width)
+
+
 def _mock_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
-    subscribed = float(point.get("subscribed_power_kva") or 36)
-    hour_angle = (timestamp.hour + timestamp.minute / 60) / 24 * math.tau
-    daily_shape = 0.74 + 0.22 * math.sin(hour_angle - math.pi / 2)
-    workday_factor = 1.08 if timestamp.weekday() < 5 else 0.78
-    prm_factor = 1 + (int(point["prm"][-2:]) % 9) / 100
-    return max(0.05, subscribed * 0.42 * daily_shape * workday_factor * prm_factor)
+    subscribed = max(float(point.get("subscribed_power_kva") or 36), MIN_POWER_KW)
+    hour = timestamp.hour + timestamp.minute / 60
+    site_factor = _stable_factor(
+        point["prm"],
+        point.get("building_id", ""),
+        "site-factor",
+        lower=0.88,
+        upper=1.14,
+    )
+    power_kw = (
+        subscribed
+        * site_factor
+        * _daily_load_ratio(point, hour)
+        * _calendar_factor(timestamp)
+        * _seasonal_factor(timestamp)
+        * _daily_weather_factor(point, timestamp)
+        * _intra_day_noise_factor(point, timestamp)
+        * _event_factor(point, timestamp)
+    )
+    capped_power = min(power_kw, subscribed * MAX_SUBSCRIBED_POWER_RATIO)
+    return round(max(MIN_POWER_KW, capped_power), 3)
 
 
 def _iter_load_curve_rows(
@@ -277,7 +420,7 @@ def _iter_load_curve_rows(
         rows.append(
             {
                 "timestamp": current,
-                "energy_kwh": power_kw * DEFAULT_INTERVAL_MINUTES / 60,
+                "energy_kwh": round(power_kw * DEFAULT_INTERVAL_MINUTES / 60, 3),
                 "power_kw": power_kw,
             }
         )
