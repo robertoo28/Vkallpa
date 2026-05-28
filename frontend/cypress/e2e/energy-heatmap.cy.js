@@ -1,4 +1,15 @@
 describe('energy location heatmap', () => {
+  const waitForHeatmapQuery = (expectedQuery) => {
+    cy.wait('@heatmap').then(({ request }) => {
+      const queryMatches = Object.entries(expectedQuery).every(
+        ([key, value]) => request.query[key] === value,
+      )
+      if (!queryMatches) {
+        waitForHeatmapQuery(expectedQuery)
+      }
+    })
+  }
+
   beforeEach(() => {
     cy.stubAdminCatalog()
     cy.stubAnalyticsScreens()
@@ -26,18 +37,15 @@ describe('energy location heatmap', () => {
 
   it('requests heatmap data for the selected tenant and period', () => {
     cy.visitAuthenticated('/parc-immobilier')
-    cy.wait('@heatmap')
-      .its('request.query.tenant_id')
-      .should('eq', 'acme-energy')
+    waitForHeatmapQuery({ tenant_id: 'acme-energy' })
 
     cy.get('input[type="date"]').eq(0).type('2024-01-05')
-    cy.wait('@heatmap')
-      .its('request.query.start_date')
-      .should('eq', '2024-01-05')
+    waitForHeatmapQuery({ date_from: '2024-01-05' })
 
     cy.get('input[type="date"]').eq(1).type('2024-01-12')
-    cy.wait('@heatmap')
-      .its('request.query.end_date')
-      .should('eq', '2024-01-12')
+    waitForHeatmapQuery({
+      date_from: '2024-01-05',
+      date_to: '2024-01-12',
+    })
   })
 })

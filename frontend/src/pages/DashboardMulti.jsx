@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import Plot from 'react-plotly.js'
 import 'leaflet/dist/leaflet.css'
@@ -6,6 +6,16 @@ import 'leaflet/dist/leaflet.css'
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+
+const FILTER_STORAGE_KEY = 'vk_dashboard_filters'
+
+const DEFAULT_FILTERS = {
+  dateFrom: '',
+  dateTo: '',
+  energyType: '',
+  siteId: '',
+  tenantId: '',
+}
 
 const HEATMAP_LEVELS = {
   green: {
@@ -44,32 +54,37 @@ const formatPercent = (value) => {
   }).format(value || 0)
 }
 
-const buildKpiPath = ({ endDate, startDate, tenantId }) => {
-  const params = new URLSearchParams()
-  if (tenantId) params.set('tenant_id', tenantId)
-  if (startDate) params.set('start_date', startDate)
-  if (endDate) params.set('end_date', endDate)
-
-  const query = params.toString()
-  return `/analytics/kpis${query ? `?${query}` : ''}`
+const readStoredFilters = () => {
+  try {
+    const stored = window.sessionStorage.getItem(FILTER_STORAGE_KEY)
+    return stored ? { ...DEFAULT_FILTERS, ...JSON.parse(stored) } : DEFAULT_FILTERS
+  } catch {
+    return DEFAULT_FILTERS
+  }
 }
 
-const buildHeatmapPath = ({ endDate, startDate, tenantId }) => {
-  const params = new URLSearchParams()
-  if (tenantId) params.set('tenant_id', tenantId)
-  if (startDate) params.set('start_date', startDate)
-  if (endDate) params.set('end_date', endDate)
-
-  const query = params.toString()
-  return `/analytics/heatmap${query ? `?${query}` : ''}`
+const storeFilters = (filters) => {
+  window.sessionStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(filters))
 }
 
-const buildTrendsPath = ({ tenantId }) => {
+const buildFilteredPath = (basePath, filters) => {
+  const params = new URLSearchParams()
+  if (filters.tenantId) params.set('tenant_id', filters.tenantId)
+  if (filters.siteId) params.set('site_id', filters.siteId)
+  if (filters.energyType) params.set('energy_type', filters.energyType)
+  if (filters.dateFrom) params.set('date_from', filters.dateFrom)
+  if (filters.dateTo) params.set('date_to', filters.dateTo)
+
+  const query = params.toString()
+  return `${basePath}${query ? `?${query}` : ''}`
+}
+
+const buildBuildingsPath = ({ tenantId }) => {
   const params = new URLSearchParams()
   if (tenantId) params.set('tenant_id', tenantId)
 
   const query = params.toString()
-  return `/analytics/trends${query ? `?${query}` : ''}`
+  return `/buildings${query ? `?${query}` : ''}`
 }
 
 const getSeriesValue = (value) => {
@@ -178,31 +193,42 @@ const DashboardMulti = () => {
   const [kpis, setKpis] = useState(null)
   const [heatmap, setHeatmap] = useState(null)
   const [trends, setTrends] = useState(null)
+  const [buildings, setBuildings] = useState([])
   const [tenants, setTenants] = useState([])
-  const [selectedTenant, setSelectedTenant] = useState('')
+  const [filters, setFilters] = useState(readStoredFilters)
   const [selectedHeatmapSiteId, setSelectedHeatmapSiteId] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
   const [error, setError] = useState(null)
   const [kpiError, setKpiError] = useState(null)
   const [heatmapError, setHeatmapError] = useState(null)
   const [trendError, setTrendError] = useState(null)
+  const [summaryLoading, setSummaryLoading] = useState(false)
   const [kpiLoading, setKpiLoading] = useState(false)
   const [heatmapLoading, setHeatmapLoading] = useState(false)
   const [trendLoading, setTrendLoading] = useState(false)
 
-  useEffect(() => {
-    apiFetch('/dashboard-multi/summary')
-      .then(setData)
-      .catch(() => setError('Impossible de charger les donnees.'))
+  const selectedTenant = filters.tenantId
+
+  const updateFilter = useCallback((key, value) => {
+    setFilters((current) => ({ ...current, [key]: value }))
   }, [])
+
+  const resetFilters = () => {
+    setFilters((current) => ({
+      ...DEFAULT_FILTERS,
+      tenantId: current.tenantId,
+    }))
+  }
+
+  useEffect(() => {
+    storeFilters(filters)
+  }, [filters])
 
   useEffect(() => {
     const loadTenants = async () => {
       if (!user) return
 
       if (user.role !== 'vkallpa_admin') {
-        setSelectedTenant(user.company?.tenant_id || '')
+        updateFilter('tenantId', user.company?.tenant_id || '')
         return
       }
 
@@ -210,14 +236,71 @@ const DashboardMulti = () => {
         const response = await apiFetch('/tenants')
         const tenantItems = response.items || []
         setTenants(tenantItems)
-        setSelectedTenant(tenantItems[0]?.tenant_id || '')
+        setFilters((current) => {
+          const storedTenantExists = tenantItems.some(
+            (tenant) => tenant.tenant_id === current.tenantId,
+          )
+          return {
+            ...current,
+            tenantId: storedTenantExists
+              ? current.tenantId
+              : tenantItems[0]?.tenant_id || '',
+          }
+        })
       } catch {
         setKpiError('Impossible de charger les tenants.')
       }
     }
 
     loadTenants()
-  }, [user])
+  }, [updateFilter, user])
+
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadBuildings = async () => {
+      try {
+        const response = await apiFetch(buildBuildingsPath({ tenantId: selectedTenant }))
+        setBuildings(response.items || [])
+      } catch {
+        setError('Impossible de charger les sites.')
+      }
+    }
+
+    loadBuildings()
+  }, [selectedTenant, user])
+
+  useEffect(() => {
+    if (!filters.siteId || !buildings.length) return
+    const siteExists = buildings.some((building) => building.id === filters.siteId)
+    if (!siteExists) {
+      updateFilter('siteId', '')
+    }
+  }, [buildings, filters.siteId, updateFilter])
+
+  useEffect(() => {
+    if (!user) return
+    if (user.role === 'vkallpa_admin' && !selectedTenant) return
+
+    const loadSummary = async () => {
+      setSummaryLoading(true)
+      setError(null)
+
+      try {
+        const response = await apiFetch(
+          buildFilteredPath('/dashboard-multi/summary', filters),
+        )
+        setData(response)
+      } catch {
+        setError('Impossible de charger les donnees.')
+      } finally {
+        setSummaryLoading(false)
+      }
+    }
+
+    loadSummary()
+  }, [filters, selectedTenant, user])
 
   useEffect(() => {
     if (!user) return
@@ -229,11 +312,7 @@ const DashboardMulti = () => {
 
       try {
         const response = await apiFetch(
-          buildKpiPath({
-            endDate,
-            startDate,
-            tenantId: selectedTenant,
-          }),
+          buildFilteredPath('/analytics/kpis', filters),
         )
         setKpis(response)
       } catch {
@@ -244,7 +323,7 @@ const DashboardMulti = () => {
     }
 
     loadKpis()
-  }, [endDate, selectedTenant, startDate, user])
+  }, [filters, selectedTenant, user])
 
   useEffect(() => {
     if (!user) return
@@ -256,11 +335,7 @@ const DashboardMulti = () => {
 
       try {
         const response = await apiFetch(
-          buildHeatmapPath({
-            endDate,
-            startDate,
-            tenantId: selectedTenant,
-          }),
+          buildFilteredPath('/analytics/heatmap', filters),
         )
         setHeatmap(response)
         setSelectedHeatmapSiteId((current) => {
@@ -276,7 +351,7 @@ const DashboardMulti = () => {
     }
 
     loadHeatmap()
-  }, [endDate, selectedTenant, startDate, user])
+  }, [filters, selectedTenant, user])
 
   useEffect(() => {
     if (!user) return
@@ -288,9 +363,7 @@ const DashboardMulti = () => {
 
       try {
         const response = await apiFetch(
-          buildTrendsPath({
-            tenantId: selectedTenant,
-          }),
+          buildFilteredPath('/analytics/trends', filters),
         )
         setTrends(response)
       } catch {
@@ -301,7 +374,7 @@ const DashboardMulti = () => {
     }
 
     loadTrends()
-  }, [selectedTenant, user])
+  }, [filters, selectedTenant, user])
 
   if (error && !data) {
     return <div className="panel error">{error}</div>
@@ -333,10 +406,12 @@ const DashboardMulti = () => {
     )
   }
 
-  const buildings = data.charts.consumption_by_building || []
-  const usage = data.charts.usage_distribution || []
-  const hours = data.charts.hours_distribution || []
-  const fluids = data.charts.fluid_distribution || []
+  const charts = data.charts || {}
+  const buildingConsumption = charts.consumption_by_building || []
+  const usage = charts.usage_distribution || []
+  const hours = charts.hours_distribution || []
+  const fluids = charts.fluid_distribution || []
+  const tableRows = data.table || []
   const consumptionValue = kpis?.display_consumption || 0
   const consumptionDecimals = kpis?.energy_unit === 'MWh' ? 2 : 0
   const kpiPending = kpiLoading || !kpis
@@ -354,6 +429,7 @@ const DashboardMulti = () => {
   return (
     <div className="page">
       {error && <div className="panel error">{error}</div>}
+      {summaryLoading && <div className="panel warning">Actualisation...</div>}
 
       <section className="panel">
         <div className="filters">
@@ -362,7 +438,7 @@ const DashboardMulti = () => {
               <label>Tenant</label>
               <select
                 value={selectedTenant}
-                onChange={(event) => setSelectedTenant(event.target.value)}
+                onChange={(event) => updateFilter('tenantId', event.target.value)}
               >
                 {tenants.map((tenant) => (
                   <option key={tenant.id} value={tenant.tenant_id}>
@@ -373,21 +449,49 @@ const DashboardMulti = () => {
             </div>
           )}
           <div>
+            <label>Site</label>
+            <select
+              value={filters.siteId}
+              onChange={(event) => updateFilter('siteId', event.target.value)}
+            >
+              <option value="">Tous les sites</option>
+              {buildings.map((building) => (
+                <option key={building.id} value={building.id}>
+                  {building.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label>Energie</label>
+            <select
+              value={filters.energyType}
+              onChange={(event) => updateFilter('energyType', event.target.value)}
+            >
+              <option value="">Toutes</option>
+              <option value="electricity">Electricite</option>
+              <option value="gas">Gaz</option>
+            </select>
+          </div>
+          <div>
             <label>Debut</label>
             <input
               type="date"
-              value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
+              value={filters.dateFrom}
+              onChange={(event) => updateFilter('dateFrom', event.target.value)}
             />
           </div>
           <div>
             <label>Fin</label>
             <input
               type="date"
-              value={endDate}
-              onChange={(event) => setEndDate(event.target.value)}
+              value={filters.dateTo}
+              onChange={(event) => updateFilter('dateTo', event.target.value)}
             />
           </div>
+          <button className="btn-secondary" type="button" onClick={resetFilters}>
+            Reinitialiser
+          </button>
         </div>
       </section>
 
@@ -689,8 +793,8 @@ const DashboardMulti = () => {
               {
                 type: 'bar',
                 orientation: 'h',
-                x: buildings.map((b) => b.kwh),
-                y: buildings.map((b) => b.batiment),
+                x: buildingConsumption.map((b) => b.kwh),
+                y: buildingConsumption.map((b) => b.batiment),
                 marker: { color: '#b9ce0e' },
               },
             ]}
@@ -789,7 +893,7 @@ const DashboardMulti = () => {
             <span>Usage</span>
             <span>Consommation</span>
           </div>
-          {data.table.map((row, idx) => (
+          {tableRows.map((row, idx) => (
             <div key={`${row.compteur}-${idx}`} className="table-row">
               <span>{row.compteur}</span>
               <span>{row.batiment}</span>

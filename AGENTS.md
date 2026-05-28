@@ -173,6 +173,7 @@ Always put me as the reviewer of the PullRequest
 
 ## Test
 Always do manual test, verify that all functionalities work as intendeed. 
+1. If you are making a new functionality you should always create a E2E test using cypress.
 
 ## Living Implementation Feedback
 1. Always read `IMPLEMENTATION_FEEDBACK.md` before starting a new implementation.

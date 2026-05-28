@@ -37,15 +37,28 @@ def _format_building_name(file_name: str) -> str:
     return file_name.split(".")[0].replace("_", " ").title()
 
 
+def _should_load_blob(blob_name: str, is_enedis_repo: bool) -> bool:
+    return is_enedis_repo or blob_name.lower().endswith(".xlsx")
+
+
+def _resolve_building_name(repo: object, blob_name: str) -> str:
+    label_getter = getattr(repo, "get_building_label", None)
+    if callable(label_getter):
+        return str(label_getter(blob_name))
+    return _format_building_name(blob_name)
+
+
 def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
+    """Build the energy summary shown on the Accueil page."""
     try:
         blobs = repo.list_blobs()
     except AzureDataError:
         raise
 
+    is_enedis_repo = bool(getattr(repo, "is_enedis_repo", False))
     file_data: Dict[str, float] = {}
     for blob in blobs:
-        if not blob.lower().endswith(".xlsx"):
+        if not _should_load_blob(blob, is_enedis_repo):
             continue
         try:
             df_monthly = repo.load_excel(blob, sheet_name="Consommation_Mensuelle")
@@ -91,7 +104,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
                 }
             as_any(parents[parent_file]["children"]).append(
                 {
-                    "building": _format_building_name(file_name),
+                    "building": _resolve_building_name(repo, file_name),
                     "consumption_kwh": float(consumption),
                 }
             )
@@ -117,7 +130,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
     ranking: List[Dict[str, object]] = []
     table: List[Dict[str, object]] = []
     for parent_file, parent_info in sorted_parents:
-        parent_name = _format_building_name(parent_file)
+        parent_name = _resolve_building_name(repo, parent_file)
         parent_info = as_any(parent_info)
         children = sorted(
             parent_info["children"],
