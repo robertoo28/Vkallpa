@@ -13,6 +13,12 @@ from ..core.mongo import (
     get_data_sources_collection,
     get_energy_data_collection,
 )
+from .dashboard_filters import (
+    DashboardFilters,
+    build_dashboard_filters,
+    energy_type_matches,
+    filter_allows_electricity,
+)
 from .data_repository import AzureDataError
 from .enedis_mock import (
     DAILY_CONSUMPTION_MEASURE,
@@ -45,39 +51,39 @@ def build_energy_kpis(
     start_date: str | None = None,
     end_date: str | None = None,
     tenant_id: str | None = None,
+    filters: DashboardFilters | None = None,
 ) -> dict[str, Any]:
     """Build tenant-scoped energy KPIs for the dashboard."""
-    period_start = _parse_date(start_date, "start_date")
-    period_end = _parse_date(end_date, "end_date")
-    _validate_period(period_start, period_end)
+    dashboard_filters = filters or build_dashboard_filters(
+        date_from=start_date,
+        date_to=end_date,
+    )
 
     tenant_scope = _resolve_tenant_scope(current_user, tenant_id)
     if _tenant_uses_enedis(tenant_scope["tenant_id"]):
         totals = _aggregate_mongo_energy(
             tenant_scope["tenant_id"],
             tenant_scope["allowed_building_ids"],
-            period_start,
-            period_end,
+            dashboard_filters,
         )
         return _build_kpi_payload(
             totals,
             tenant_scope["config"],
-            period_start,
-            period_end,
+            dashboard_filters.date_from,
+            dashboard_filters.date_to,
             source="enedis_mock",
         )
 
     totals = _aggregate_repository_energy(
         repo,
         tenant_scope["allowed_building_ids"],
-        period_start,
-        period_end,
+        dashboard_filters,
     )
     return _build_kpi_payload(
         totals,
         tenant_scope["config"],
-        period_start,
-        period_end,
+        dashboard_filters.date_from,
+        dashboard_filters.date_to,
         source="repository",
     )
 
@@ -86,13 +92,16 @@ def build_energy_trends(
     current_user: CurrentUserContext,
     repo: EnergyRepository,
     tenant_id: str | None = None,
+    filters: DashboardFilters | None = None,
 ) -> dict[str, Any]:
     """Build tenant-scoped 24h and weekly energy trend series."""
+    dashboard_filters = filters or build_dashboard_filters()
     tenant_scope = _resolve_tenant_scope(current_user, tenant_id)
     if _tenant_uses_enedis(tenant_scope["tenant_id"]):
         readings = _load_mongo_trend_readings(
             tenant_scope["tenant_id"],
             tenant_scope["allowed_building_ids"],
+            dashboard_filters,
         )
         return _build_trend_payload(
             readings,
@@ -103,32 +112,13 @@ def build_energy_trends(
     readings = _load_repository_trend_readings(
         repo,
         tenant_scope["allowed_building_ids"],
+        dashboard_filters,
     )
     return _build_trend_payload(
         readings,
         tenant_scope["config"],
         source="repository",
     )
-
-
-def _parse_date(value: str | None, field_name: str) -> date | None:
-    if value is None or value == "":
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"{field_name} must use YYYY-MM-DD format",
-        ) from exc
-
-
-def _validate_period(start_date: date | None, end_date: date | None) -> None:
-    if start_date is not None and end_date is not None and end_date < start_date:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="end_date must be greater than or equal to start_date",
-        )
 
 
 def _merge_config(raw_config: dict[str, Any] | None) -> TenantConfig:
@@ -201,14 +191,14 @@ def _to_utc_exclusive_end(day: date) -> datetime:
 
 
 def _build_timestamp_filter(
-    start_date: date | None,
-    end_date: date | None,
+    date_from: date | None,
+    date_to: date | None,
 ) -> dict[str, datetime]:
     timestamp_filter: dict[str, datetime] = {}
-    if start_date is not None:
-        timestamp_filter["$gte"] = _to_utc_start(start_date)
-    if end_date is not None:
-        timestamp_filter["$lte"] = _to_utc_exclusive_end(end_date)
+    if date_from is not None:
+        timestamp_filter["$gte"] = _to_utc_start(date_from)
+    if date_to is not None:
+        timestamp_filter["$lte"] = _to_utc_exclusive_end(date_to)
     return timestamp_filter
 
 
@@ -232,18 +222,24 @@ def _build_energy_match(
 def _aggregate_mongo_energy(
     tenant_id: str,
     allowed_building_ids: list[str] | None,
-    start_date: date | None,
-    end_date: date | None,
+    filters: DashboardFilters,
 ) -> dict[str, Any]:
+    if not filter_allows_electricity(filters.energy_type):
+        return _empty_totals()
+
+    filtered_building_ids = _resolve_filtered_building_ids(
+        allowed_building_ids,
+        filters.site_id,
+    )
     match = _build_energy_match(
         tenant_id,
-        allowed_building_ids,
+        filtered_building_ids,
         DAILY_CONSUMPTION_MEASURE,
     )
     if match is None:
         return _empty_totals()
 
-    timestamp_filter = _build_timestamp_filter(start_date, end_date)
+    timestamp_filter = _build_timestamp_filter(filters.date_from, filters.date_to)
     if timestamp_filter:
         match["timestamp"] = timestamp_filter
 
@@ -290,13 +286,36 @@ def _empty_totals() -> dict[str, Any]:
     }
 
 
+def _resolve_filtered_building_ids(
+    allowed_building_ids: list[str] | None,
+    site_id: str | None,
+) -> list[str] | None:
+    if site_id is None:
+        return allowed_building_ids
+    if allowed_building_ids is not None and site_id not in allowed_building_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    return [site_id]
+
+
+def _repository_blob_energy_type(blob_name: str) -> str | None:
+    normalized = blob_name.lower()
+    if "gaz" in normalized or "gas" in normalized:
+        return "gas"
+    if "eau" in normalized or "thermique" in normalized:
+        return None
+    return "electricity"
+
+
 def _aggregate_repository_energy(
     repo: EnergyRepository,
     allowed_building_ids: list[str] | None,
-    start_date: date | None,
-    end_date: date | None,
+    filters: DashboardFilters,
 ) -> dict[str, Any]:
-    if allowed_building_ids is not None and not allowed_building_ids:
+    filtered_building_ids = _resolve_filtered_building_ids(
+        allowed_building_ids,
+        filters.site_id,
+    )
+    if filtered_building_ids is not None and not filtered_building_ids:
         return _empty_totals()
 
     try:
@@ -304,7 +323,7 @@ def _aggregate_repository_energy(
     except AzureDataError:
         raise
 
-    allowed_set = set(allowed_building_ids) if allowed_building_ids else None
+    allowed_set = set(filtered_building_ids) if filtered_building_ids else None
     total_kwh = 0.0
     first_date: date | None = None
     last_date: date | None = None
@@ -315,12 +334,16 @@ def _aggregate_repository_energy(
             continue
         if not blob_name.lower().endswith((".xls", ".xlsx")):
             continue
+        if not energy_type_matches(
+            filters.energy_type,
+            _repository_blob_energy_type(blob_name),
+        ):
+            continue
 
         building_total, building_first, building_last = _load_repository_total(
             repo,
             blob_name,
-            start_date,
-            end_date,
+            filters,
         )
         if building_total <= 0:
             continue
@@ -341,8 +364,7 @@ def _aggregate_repository_energy(
 def _load_repository_total(
     repo: EnergyRepository,
     blob_name: str,
-    start_date: date | None,
-    end_date: date | None,
+    filters: DashboardFilters,
 ) -> tuple[float, date | None, date | None]:
     try:
         df = repo.load_excel(blob_name, sheet_name="Donnees_Detaillees")
@@ -354,8 +376,8 @@ def _load_repository_total(
 
     filtered, first_date, last_date = _filter_dataframe_by_period(
         df,
-        start_date,
-        end_date,
+        filters.date_from,
+        filters.date_to,
     )
     energy_values = pd.Series(
         pd.to_numeric(
@@ -462,14 +484,26 @@ def _format_period_date(
 def _load_mongo_trend_readings(
     tenant_id: str,
     allowed_building_ids: list[str] | None,
+    filters: DashboardFilters,
 ) -> list[EnergyReading]:
+    if not filter_allows_electricity(filters.energy_type):
+        return []
+
+    filtered_building_ids = _resolve_filtered_building_ids(
+        allowed_building_ids,
+        filters.site_id,
+    )
     match = _build_energy_match(
         tenant_id,
-        allowed_building_ids,
+        filtered_building_ids,
         LOAD_CURVE_MEASURE,
     )
     if match is None:
         return []
+
+    timestamp_filter = _build_timestamp_filter(filters.date_from, filters.date_to)
+    if timestamp_filter:
+        match["timestamp"] = timestamp_filter
 
     collection = get_energy_data_collection()
     latest = collection.find_one(match, sort=[("timestamp", -1)])
@@ -480,10 +514,14 @@ def _load_mongo_trend_readings(
     if reference is None:
         return []
 
-    window_match = {
-        **match,
-        "timestamp": {"$gte": _trend_query_start(reference)},
-    }
+    window_start = _trend_query_start(reference)
+    window_timestamp_filter = dict(timestamp_filter)
+    requested_start = window_timestamp_filter.get("$gte")
+    if requested_start is None:
+        window_timestamp_filter["$gte"] = window_start
+    else:
+        window_timestamp_filter["$gte"] = max(requested_start, window_start)
+    window_match = {**match, "timestamp": window_timestamp_filter}
     docs = collection.find(window_match).sort("timestamp", 1)
     return [
         reading
@@ -498,19 +536,29 @@ def _load_mongo_trend_readings(
 def _load_repository_trend_readings(
     repo: EnergyRepository,
     allowed_building_ids: list[str] | None,
+    filters: DashboardFilters,
 ) -> list[EnergyReading]:
-    if allowed_building_ids is not None and not allowed_building_ids:
+    filtered_building_ids = _resolve_filtered_building_ids(
+        allowed_building_ids,
+        filters.site_id,
+    )
+    if filtered_building_ids is not None and not filtered_building_ids:
         return []
 
-    allowed_set = set(allowed_building_ids) if allowed_building_ids else None
+    allowed_set = set(filtered_building_ids) if filtered_building_ids else None
     readings: list[EnergyReading] = []
     for blob_name in repo.list_blobs():
         if allowed_set is not None and blob_name not in allowed_set:
             continue
         if not blob_name.lower().endswith((".xls", ".xlsx")):
             continue
+        if not energy_type_matches(
+            filters.energy_type,
+            _repository_blob_energy_type(blob_name),
+        ):
+            continue
         readings.extend(_load_repository_blob_readings(repo, blob_name))
-    return readings
+    return _filter_readings_by_period(readings, filters)
 
 
 def _load_repository_blob_readings(
@@ -546,6 +594,32 @@ def _reading_from_record(timestamp: Any, energy_kwh: Any) -> EnergyReading | Non
         return parsed_timestamp, float(energy_kwh or 0)
     except (TypeError, ValueError):
         return None
+
+
+def _filter_readings_by_period(
+    readings: list[EnergyReading],
+    filters: DashboardFilters,
+) -> list[EnergyReading]:
+    if not filters.has_period:
+        return readings
+
+    return [
+        (timestamp, energy_kwh)
+        for timestamp, energy_kwh in readings
+        if _timestamp_matches_period(timestamp, filters)
+    ]
+
+
+def _timestamp_matches_period(
+    timestamp: datetime,
+    filters: DashboardFilters,
+) -> bool:
+    timestamp_date = timestamp.date()
+    if filters.date_from is not None and timestamp_date < filters.date_from:
+        return False
+    if filters.date_to is not None and timestamp_date > filters.date_to:
+        return False
+    return True
 
 
 def _normalize_timestamp(value: Any) -> datetime | None:

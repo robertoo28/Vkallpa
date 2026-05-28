@@ -1,13 +1,32 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import Dict, List
+from typing import Dict, List, Protocol
 
 import pandas as pd
+from fastapi import HTTPException, status
 
-from .data_repository import AzureDataError, DataRepository
+from .dashboard_filters import (
+    DashboardFilters,
+    build_dashboard_filters,
+    energy_type_matches,
+    filter_allows_electricity,
+)
+from .data_repository import AzureDataError
 from .pandas_helpers import as_any, numeric_sum
 from .parent_mapping import build_parent_mapping
+
+
+class DashboardDataRepository(Protocol):
+    """Repository contract used by the Parc immobilier summary."""
+
+    def list_blobs(self) -> list[str]:
+        """Return available file-like building identifiers."""
+        ...
+
+    def load_excel(self, blob_name: str, sheet_name: str) -> pd.DataFrame:
+        """Return energy data for a file-like building source."""
+        ...
 
 
 def _normalize(text: str) -> str:
@@ -18,21 +37,116 @@ def _normalize(text: str) -> str:
     return " ".join(normalized.lower().split())
 
 
-def _load_monthly_consumption(repo: DataRepository) -> Dict[str, float]:
+def _should_load_blob(blob_name: str, is_enedis_repo: bool) -> bool:
+    return is_enedis_repo or blob_name.lower().endswith(".xlsx")
+
+
+def _resolve_building_name(repo: object, blob_name: str) -> str:
+    label_getter = getattr(repo, "get_building_label", None)
+    if callable(label_getter):
+        return str(label_getter(blob_name))
+    return blob_name.replace(".xlsx", "")
+
+
+def _load_monthly_consumption(
+    repo: DashboardDataRepository,
+    is_enedis_repo: bool,
+    filters: DashboardFilters,
+) -> Dict[str, float]:
     file_data: Dict[str, float] = {}
     blobs = repo.list_blobs()
+    if filters.site_id is not None and filters.site_id not in blobs:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden",
+        )
+
     for blob in blobs:
-        if not blob.lower().endswith(".xlsx"):
+        if not _should_load_blob(blob, is_enedis_repo):
+            continue
+        if not _matches_dashboard_filters(repo, blob, is_enedis_repo, filters):
             continue
         try:
-            df_monthly = repo.load_excel(blob, sheet_name="Consommation_Mensuelle")
+            df_monthly = repo.load_excel(
+                blob,
+                sheet_name=_summary_sheet_name(filters),
+            )
         except AzureDataError:
             continue
         if "Energie_periode_kWh" not in df_monthly.columns:
             continue
-        annual = numeric_sum(df_monthly["Energie_periode_kWh"])
+        filtered = _filter_dataframe_by_period(df_monthly, filters)
+        annual = numeric_sum(filtered["Energie_periode_kWh"])
         file_data[blob] = annual
     return file_data
+
+
+def _summary_sheet_name(filters: DashboardFilters) -> str:
+    if filters.has_period:
+        return "Donnees_Detaillees"
+    return "Consommation_Mensuelle"
+
+
+def _matches_dashboard_filters(
+    repo: DashboardDataRepository,
+    blob_name: str,
+    is_enedis_repo: bool,
+    filters: DashboardFilters,
+) -> bool:
+    if filters.site_id is not None and blob_name != filters.site_id:
+        return False
+    if is_enedis_repo:
+        return filter_allows_electricity(filters.energy_type)
+
+    classified = _classify_counter(repo, blob_name, is_enedis_repo)
+    return energy_type_matches(filters.energy_type, str(classified["fluide"]))
+
+
+def _filter_dataframe_by_period(
+    df: pd.DataFrame,
+    filters: DashboardFilters,
+) -> pd.DataFrame:
+    if not filters.has_period or "Date" not in df.columns:
+        return df
+
+    dates = pd.to_datetime(df["Date"], errors="coerce")
+    valid_dates = dates.notna()
+    filtered = df.loc[valid_dates].copy()
+    filtered_dates = dates.loc[valid_dates]
+
+    if filters.date_from is not None:
+        mask = filtered_dates.dt.date >= filters.date_from
+        filtered = filtered.loc[mask]
+        filtered_dates = filtered_dates.loc[mask]
+    if filters.date_to is not None:
+        mask = filtered_dates.dt.date <= filters.date_to
+        filtered = filtered.loc[mask]
+
+    return filtered
+
+
+def _classify_counter(
+    repo: DashboardDataRepository,
+    filename: str,
+    is_enedis_repo: bool,
+) -> Dict[str, object]:
+    if is_enedis_repo:
+        building_name = _resolve_building_name(repo, filename)
+        return {
+            "compteur": building_name,
+            "batiment": building_name,
+            "fluide": "Electricite",
+            "usage": "Consommation generale",
+        }
+
+    compteur = filename.replace(".xlsx", "")
+    batiment, fluide, usage = _classify_equipment(compteur)
+    return {
+        "compteur": compteur,
+        "batiment": batiment,
+        "fluide": fluide,
+        "usage": usage,
+    }
 
 
 def _classify_equipment(name: str) -> tuple[str, str, str]:
@@ -142,8 +256,18 @@ def _order_batiments(batiments: List[str]) -> List[str]:
     return ordered
 
 
-def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
-    file_data = _load_monthly_consumption(repo)
+def build_dashboard_multi_summary(
+    repo: DashboardDataRepository,
+    filters: DashboardFilters | None = None,
+) -> Dict[str, object]:
+    """Build the Parc immobilier dashboard summary for active filters."""
+    dashboard_filters = filters or build_dashboard_filters()
+    is_enedis_repo = bool(getattr(repo, "is_enedis_repo", False))
+    file_data = _load_monthly_consumption(
+        repo,
+        is_enedis_repo,
+        dashboard_filters,
+    )
     if not file_data:
         return {
             "kpis": {},
@@ -153,18 +277,18 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
         }
 
     parent_mapping = build_parent_mapping()
-    main_counters = _get_main_counters_only(file_data, parent_mapping)
+    main_counters = (
+        file_data
+        if is_enedis_repo
+        else _get_main_counters_only(file_data, parent_mapping)
+    )
 
     data_analysis: List[Dict[str, object]] = []
     for filename, consumption in main_counters.items():
-        compteur = filename.replace(".xlsx", "")
-        batiment, fluide, usage = _classify_equipment(compteur)
+        classified = _classify_counter(repo, filename, is_enedis_repo)
         data_analysis.append(
             {
-                "compteur": compteur,
-                "batiment": batiment,
-                "fluide": fluide,
-                "usage": usage,
+                **classified,
                 "consommation_kwh": float(consumption),
             }
         )
@@ -184,7 +308,11 @@ def build_dashboard_multi_summary(repo: DataRepository) -> Dict[str, object]:
     batiments_ordre = _order_batiments(list(par_batiment.index))
     par_batiment_ordonne = par_batiment.reindex(batiments_ordre)
 
-    usage_distribution = _simulate_university_usage_distribution(total_kwh)
+    usage_distribution = (
+        {"Consommation generale": total_kwh}
+        if is_enedis_repo
+        else _simulate_university_usage_distribution(total_kwh)
+    )
     hours_distribution = {
         "Heures ouvrees": total_kwh * 0.65,
         "Hors heures": total_kwh * 0.35,
