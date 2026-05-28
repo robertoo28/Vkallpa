@@ -248,6 +248,9 @@ export const accueilSummaryResponse = {
 }
 
 export const dashboardSummaryResponse = {
+  kpis: {
+    total_kwh: 125000,
+  },
   charts: {
     consumption_by_building: [{ batiment: 'Campus A', kwh: 76000 }],
     usage_distribution: [{ usage: 'HVAC', kwh: 32000 }],
@@ -492,7 +495,9 @@ Cypress.Commands.add('stubAdminCatalog', (options = {}) => {
 
   cy.intercept('GET', '/api/v1/tenants', tenants).as('tenants')
   cy.intercept('GET', '/api/v1/admin/companies', tenants).as('companies')
-  cy.intercept('GET', '/api/v1/buildings', buildings).as('buildings')
+  cy.intercept({ method: 'GET', pathname: '/api/v1/buildings' }, buildings).as(
+    'buildings',
+  )
   cy.intercept('GET', '/api/v1/buildings/*/range', buildingRangeResponse).as(
     'buildingRange',
   )
@@ -501,9 +506,15 @@ Cypress.Commands.add('stubAdminCatalog', (options = {}) => {
 
 Cypress.Commands.add('stubAnalyticsScreens', () => {
   cy.intercept('GET', '/api/v1/accueil/summary', accueilSummaryResponse)
-  cy.intercept('GET', '/api/v1/dashboard-multi/summary', dashboardSummaryResponse)
-  cy.intercept('GET', '/api/v1/analytics/kpis*', kpiResponse)
-  cy.intercept('GET', '/api/v1/analytics/trends*', trendsResponse)
+  cy.intercept(
+    'GET',
+    '/api/v1/dashboard-multi/summary*',
+    dashboardSummaryResponse,
+  ).as('dashboardSummary')
+  cy.intercept('GET', '/api/v1/analytics/kpis*', kpiResponse).as('analyticsKpis')
+  cy.intercept('GET', '/api/v1/analytics/trends*', trendsResponse).as(
+    'analyticsTrends',
+  )
   cy.intercept('GET', '/api/v1/monitoring/graphs*', monitoringGraphsResponse)
   cy.intercept('GET', '/api/v1/monitoring/heatmap*', monitoringHeatmapResponse)
   cy.intercept('GET', '/api/v1/monitoring/calendar*', monitoringCalendarResponse)

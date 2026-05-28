@@ -1,21 +1,39 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ..auth.dependencies import get_scoped_data_repository
+from ..auth.dependencies import (
+    get_current_user,
+    get_data_repository,
+    get_scoped_data_repository,
+)
+from ..auth.service import CurrentUserContext
+from ..services.dashboard_scope import resolve_dashboard_repository
 from ..services.data_repository import (
     AzureDataError,
     DataRepository,
     ScopedDataRepository,
 )
+from ..services.enedis_mock import EnedisMongoRepository
 
 router = APIRouter()
 
 
 @router.get("/buildings")
 def list_buildings(
-    repo: DataRepository | ScopedDataRepository = Depends(get_scoped_data_repository),
+    tenant_id: str | None = Query(None, description="Tenant ID for Vkallpa admins"),
+    current_user: CurrentUserContext = Depends(get_current_user),
+    default_repo: DataRepository = Depends(get_data_repository),
+    scoped_repo: DataRepository | ScopedDataRepository | EnedisMongoRepository = (
+        Depends(get_scoped_data_repository)
+    ),
 ) -> dict:
+    repo = resolve_dashboard_repository(
+        current_user,
+        tenant_id,
+        default_repo,
+        scoped_repo,
+    )
     try:
         blobs = repo.list_blobs()
     except AzureDataError:
@@ -41,7 +59,9 @@ def list_buildings(
 @router.get("/buildings/{blob_id:path}/range")
 def get_range(
     blob_id: str,
-    repo: DataRepository | ScopedDataRepository = Depends(get_scoped_data_repository),
+    repo: DataRepository | ScopedDataRepository | EnedisMongoRepository = Depends(
+        get_scoped_data_repository
+    ),
 ) -> dict:
     try:
         min_date, max_date = repo.get_date_range(blob_id)

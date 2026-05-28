@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from datetime import datetime, timezone
+from typing import Any, cast
 
 import mongomock
 import pytest
@@ -11,7 +12,14 @@ from backend.app.core.mongo import (
     reset_database_state,
     set_test_database,
 )
-from backend.app.services.data_repository import AzureDataError, BuildingAccessError
+from backend.app.services.accueil import build_accueil_summary
+from backend.app.services.dashboard_filters import DashboardFilters
+from backend.app.services.dashboard_multi import build_dashboard_multi_summary
+from backend.app.services.data_repository import (
+    AzureDataError,
+    BuildingAccessError,
+    DataRepository,
+)
 from backend.app.services.enedis_mock import (
     LOAD_CURVE_MEASURE,
     EnedisMongoRepository,
@@ -98,6 +106,120 @@ def test_repository_loads_energy_dataframe_and_date_range(
     assert list(frame["Puissance_moyenne_kW"]) == [25.0, 20.0]
     assert list(frame["Batiment"]) == ["Campus A", "Campus A"]
     assert repository.get_date_range("campus-a") == ("2024-01-01", "2024-01-02")
+
+
+def test_accueil_summary_loads_enedis_buildings_without_excel_extension(
+    enedis_database: Database,
+) -> None:
+    first = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
+    second = datetime(2024, 1, 1, 0, 30, tzinfo=timezone.utc)
+    insert_usage_point("tenant-a", "campus-a", "Campus A")
+    insert_load_curve("tenant-a", "campus-a", first, 12.5, 25.0)
+    insert_load_curve("tenant-a", "campus-a", second, 10.0, 20.0)
+
+    repository = EnedisMongoRepository("tenant-a", allowed_buildings=["campus-a"])
+
+    summary = build_accueil_summary(cast(DataRepository, repository))
+
+    assert summary["total_annual_kwh"] == 22.5
+    assert summary["monthly_avg_kwh"] == pytest.approx(22.5 / 12.0)
+    assert summary["table"] == [
+        {
+            "building": "Campus A",
+            "consumption_kwh": 22.5,
+            "level": 0,
+            "type": "parent",
+        }
+    ]
+
+
+def test_dashboard_multi_summary_loads_enedis_buildings_without_excel_extension(
+    enedis_database: Database,
+) -> None:
+    timestamp = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
+    insert_usage_point("tenant-a", "campus-a", "Campus A")
+    insert_usage_point("tenant-a", "campus-b", "Campus B")
+    insert_load_curve("tenant-a", "campus-a", timestamp, 12.5, 25.0)
+    insert_load_curve("tenant-a", "campus-b", timestamp, 30.0, 40.0)
+
+    repository = EnedisMongoRepository(
+        "tenant-a",
+        allowed_buildings=["campus-a", "campus-b"],
+    )
+
+    summary = cast(
+        dict[str, Any],
+        build_dashboard_multi_summary(cast(DataRepository, repository)),
+    )
+
+    assert summary["kpis"]["total_kwh"] == 42.5
+    assert summary["charts"]["consumption_by_building"] == [
+        {"batiment": "Campus A", "kwh": 12.5},
+        {"batiment": "Campus B", "kwh": 30.0},
+    ]
+    assert summary["charts"]["usage_distribution"] == [
+        {"usage": "Consommation generale", "kwh": 42.5}
+    ]
+    assert summary["charts"]["fluid_distribution"] == [
+        {"fluide": "Electricite", "kwh": 42.5}
+    ]
+    assert summary["table"][0]["compteur"] == "Campus B"
+    assert summary["table"][0]["consommation_kwh"] == 30.0
+
+
+def test_dashboard_multi_summary_filters_enedis_site_energy_and_period(
+    enedis_database: Database,
+) -> None:
+    first = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
+    second = datetime(2024, 1, 2, 0, 0, tzinfo=timezone.utc)
+    insert_usage_point("tenant-a", "campus-a", "Campus A")
+    insert_usage_point("tenant-a", "campus-b", "Campus B")
+    insert_load_curve("tenant-a", "campus-a", first, 12.5, 25.0)
+    insert_load_curve("tenant-a", "campus-a", second, 10.0, 20.0)
+    insert_load_curve("tenant-a", "campus-b", first, 30.0, 40.0)
+
+    repository = EnedisMongoRepository(
+        "tenant-a",
+        allowed_buildings=["campus-a", "campus-b"],
+    )
+
+    summary = cast(
+        dict[str, Any],
+        build_dashboard_multi_summary(
+            cast(DataRepository, repository),
+            DashboardFilters(
+                site_id="campus-a",
+                energy_type="electricity",
+                date_from=first.date(),
+                date_to=first.date(),
+            ),
+        ),
+    )
+
+    assert summary["kpis"]["total_kwh"] == 12.5
+    assert summary["charts"]["consumption_by_building"] == [
+        {"batiment": "Campus A", "kwh": 12.5}
+    ]
+    assert summary["table"] == [
+        {
+            "compteur": "Campus A",
+            "batiment": "Campus A",
+            "fluide": "Electricite",
+            "usage": "Consommation generale",
+            "consommation_kwh": 12.5,
+        }
+    ]
+
+    gas_summary = cast(
+        dict[str, Any],
+        build_dashboard_multi_summary(
+            cast(DataRepository, repository),
+            DashboardFilters(energy_type="gas"),
+        ),
+    )
+
+    assert gas_summary["kpis"] == {}
+    assert gas_summary["table"] == []
 
 
 def test_repository_rejects_forbidden_or_missing_building(

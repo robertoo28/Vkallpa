@@ -146,3 +146,30 @@ debugging notes.
   the real component and CSS in a temporary Vite-served harness.
 - Action next time: Use the temporary harness only for manual verification,
   remove it before delivery, and still run lint, build, and component tests.
+
+### 2026-05-27 - Enedis summaries - Non-Excel building IDs
+- Context: Accueil showed an empty summary for Enedis tenants because the
+  summary loaded only blobs ending in `.xlsx`, while Enedis repositories expose
+  building IDs such as `campus-a`.
+- Feedback: Tenant-scoped summary services should detect `is_enedis_repo`
+  before filtering by Excel extensions.
+- Action next time: Reuse the Enedis repository contract and labels in summary
+  code, then cover the API with a tenant sync regression test.
+
+### 2026-05-27 - Parc immobilier - Enedis chart payloads
+- Context: Parc immobilier rendered empty Plotly charts for Enedis tenants
+  because `/dashboard-multi/summary` returned empty chart arrays after filtering
+  out non-`.xlsx` building IDs.
+- Feedback: Enedis chart summaries need source-specific classification instead
+  of applying Excel filename heuristics to building IDs.
+- Action next time: For Enedis summaries, keep the building label as the chart
+  dimension, use electricity/general-consumption buckets unless richer metadata
+  exists, and verify the real route response after sync.
+
+### 2026-05-28 - KAN-24 - Reactive dashboard filters
+- Context: Parc immobilier filters update summary, KPIs, and trends in parallel,
+  so a Cypress assertion can accidentally inspect an intermediate request.
+- Feedback: Reactive filter tests should assert the final persisted state after
+  reload, or explicitly drain intermediate requests after each user action.
+- Action next time: Alias wildcard analytics endpoints, reuse a shared query
+  builder in the UI, and verify session persistence as part of the E2E.

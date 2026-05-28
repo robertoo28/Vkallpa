@@ -763,6 +763,15 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     company_admin = login(client, "enedis-admin@example.com", "secret1")
     company_admin_headers = auth_headers(company_admin["access_token"])
 
+    admin_buildings = client.get(
+        "/api/v1/buildings?tenant_id=enedis-tenant",
+        headers=admin_headers,
+    )
+    assert admin_buildings.status_code == 200, admin_buildings.text
+    assert admin_buildings.json()["items"] == [
+        {"id": "enedis-campus-a", "label": "Campus Enedis A"}
+    ]
+
     buildings = client.get("/api/v1/buildings", headers=company_admin_headers)
     assert buildings.status_code == 200, buildings.text
     assert buildings.json()["items"] == [
@@ -775,6 +784,62 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     )
     assert date_range.status_code == 200, date_range.text
     assert date_range.json() == {"min_date": "2024-01-01", "max_date": "2024-01-01"}
+
+    accueil = client.get("/api/v1/accueil/summary", headers=company_admin_headers)
+    assert accueil.status_code == 200, accueil.text
+    accueil_payload = accueil.json()
+    assert accueil_payload["total_annual_kwh"] > 0
+    assert accueil_payload["table"] == [
+        {
+            "building": "Campus Enedis A",
+            "consumption_kwh": pytest.approx(accueil_payload["total_annual_kwh"]),
+            "level": 0,
+            "type": "parent",
+        }
+    ]
+
+    parc = client.get("/api/v1/dashboard-multi/summary", headers=company_admin_headers)
+    assert parc.status_code == 200, parc.text
+    parc_payload = parc.json()
+    assert parc_payload["kpis"]["total_kwh"] > 0
+    assert parc_payload["charts"]["consumption_by_building"] == [
+        {
+            "batiment": "Campus Enedis A",
+            "kwh": pytest.approx(parc_payload["kpis"]["total_kwh"]),
+        }
+    ]
+    assert parc_payload["charts"]["usage_distribution"] == [
+        {
+            "usage": "Consommation generale",
+            "kwh": pytest.approx(parc_payload["kpis"]["total_kwh"]),
+        }
+    ]
+    assert parc_payload["charts"]["fluid_distribution"] == [
+        {
+            "fluide": "Electricite",
+            "kwh": pytest.approx(parc_payload["kpis"]["total_kwh"]),
+        }
+    ]
+
+    filtered_parc = client.get(
+        (
+            "/api/v1/dashboard-multi/summary?"
+            "site_id=enedis-campus-a&energy_type=electricity&"
+            "date_from=2024-01-01&date_to=2024-01-01"
+        ),
+        headers=company_admin_headers,
+    )
+    assert filtered_parc.status_code == 200, filtered_parc.text
+    assert filtered_parc.json()["kpis"]["total_kwh"] == pytest.approx(
+        parc_payload["kpis"]["total_kwh"]
+    )
+
+    gas_parc = client.get(
+        "/api/v1/dashboard-multi/summary?energy_type=gas",
+        headers=company_admin_headers,
+    )
+    assert gas_parc.status_code == 200, gas_parc.text
+    assert gas_parc.json()["table"] == []
 
 
 def test_tenant_creation_seeds_varied_enedis_mock_consumption(
@@ -974,6 +1039,32 @@ def test_analytics_kpis_use_tenant_config_and_period(
         > payload["total_consumption_kwh"]
     )
 
+    filtered_response = client.get(
+        (
+            "/api/v1/analytics/kpis?"
+            "site_id=kpi-building&energy_type=electricity&"
+            "date_from=2024-01-01&date_to=2024-01-01"
+        ),
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert filtered_response.status_code == 200, filtered_response.text
+    assert filtered_response.json()["total_consumption_kwh"] == pytest.approx(
+        expected_total
+    )
+
+    gas_response = client.get(
+        "/api/v1/analytics/kpis?energy_type=gas",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert gas_response.status_code == 200, gas_response.text
+    assert gas_response.json()["total_consumption_kwh"] == 0.0
+
+    invalid_response = client.get(
+        "/api/v1/analytics/kpis?energy_type=water",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert invalid_response.status_code == 400
+
 
 def test_analytics_kpis_rejects_cross_tenant_access(
     client: TestClient,
@@ -1154,6 +1245,25 @@ def test_analytics_trends_uses_enedis_load_curve_for_week_comparison(
     assert all(point["consumption_kwh"] > 0 for point in hourly_points)
     assert first_weekday["current_consumption_kwh"] > 0
     assert first_weekday["previous_consumption_kwh"] > 0
+
+    filtered = client.get(
+        (
+            "/api/v1/analytics/trends?"
+            "site_id=enedis-trends-building&energy_type=electricity&"
+            "date_from=2024-01-08&date_to=2024-01-08"
+        ),
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["reference_timestamp"].startswith("2024-01-08")
+
+    gas = client.get(
+        "/api/v1/analytics/trends?energy_type=gas",
+        headers=auth_headers(company_admin["access_token"]),
+    )
+    assert gas.status_code == 200, gas.text
+    assert gas.json()["reference_timestamp"] is None
+    assert gas.json()["last_24h"]["points"] == []
 
 
 def test_analytics_trends_requires_tenant_id_for_vkallpa_admin(
