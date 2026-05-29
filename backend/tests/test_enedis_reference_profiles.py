@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+from typing import Any
 
+from backend.app.services import enedis_onboarding
 from backend.app.services.enedis_onboarding import build_mock_usage_points
 from backend.app.services.enedis_reference_profiles import (
     get_reference_load_ratio,
@@ -66,7 +68,27 @@ def test_reference_load_ratio_uses_half_hour_slot() -> None:
     assert midnight != workday
 
 
-def test_onboarding_usage_points_are_randomized_from_reference_profiles() -> None:
+class EmptyReferencePopulation:
+    """Population stub that keeps this test focused on curve fixtures."""
+
+    def sample_usage_point_profile(
+        self,
+        tenant_id: str,
+        company_name: str,
+        index: int,
+    ) -> None:
+        return None
+
+
+def test_onboarding_usage_points_are_randomized_from_reference_profiles(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(
+        enedis_onboarding,
+        "load_reference_population",
+        lambda: EmptyReferencePopulation(),
+    )
+
     first_points = build_mock_usage_points(
         "random-company",
         "Random Company",

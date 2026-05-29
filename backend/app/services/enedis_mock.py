@@ -29,6 +29,9 @@ ENEDIS_SOURCE_TYPE = "enedis_mock"
 LOAD_CURVE_MEASURE = "load_curve"
 DAILY_CONSUMPTION_MEASURE = "daily_consumption"
 MAX_POWER_MEASURE = "max_power"
+PRODUCTION_LOAD_CURVE_MEASURE = "production_load_curve"
+DAILY_PRODUCTION_MEASURE = "daily_production"
+MAX_PRODUCTION_POWER_MEASURE = "max_production_power"
 DEFAULT_INTERVAL_MINUTES = 30
 MIN_POWER_KW = 0.05
 MAX_SUBSCRIBED_POWER_RATIO = 0.97
@@ -83,6 +86,7 @@ def serialize_usage_point(doc: dict[str, Any]) -> dict[str, Any]:
         "address": doc.get("address"),
         "latitude": doc.get("latitude"),
         "longitude": doc.get("longitude"),
+        "reference_profile": doc.get("reference_profile"),
         "created_at": _serialize_datetime(doc.get("created_at")),
         "updated_at": _serialize_datetime(doc.get("updated_at")),
     }
@@ -157,6 +161,11 @@ def upsert_usage_points(
         if payload.building_id not in building_ids:
             building_ids.append(payload.building_id)
 
+        existing = usage_points.find_one({"tenant_id": tenant_id, "prm": payload.prm})
+        reference_profile = payload.reference_profile
+        if reference_profile is None and existing is not None:
+            reference_profile = existing.get("reference_profile")
+
         usage_doc = {
             "tenant_id": tenant_id,
             "prm": payload.prm,
@@ -169,6 +178,7 @@ def upsert_usage_points(
             "address": payload.address,
             "latitude": payload.latitude,
             "longitude": payload.longitude,
+            "reference_profile": reference_profile,
             "updated_at": now,
         }
         usage_points.update_one(
@@ -185,6 +195,7 @@ def upsert_usage_points(
                 "daily_consumption",
                 "load_curve",
                 "max_power",
+                "production",
                 "contract",
                 "address",
             ],
@@ -419,12 +430,132 @@ def _mock_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
         * _blended_load_ratio(point, timestamp)
         * _calendar_factor(timestamp)
         * _seasonal_factor(timestamp)
+        * _profile_month_factor(point, timestamp, "consumption")
         * _daily_weather_factor(point, timestamp)
         * _intra_day_noise_factor(point, timestamp)
         * _event_factor(point, timestamp)
     )
     capped_power = min(power_kw, subscribed * MAX_SUBSCRIBED_POWER_RATIO)
     return round(max(MIN_POWER_KW, capped_power), 3)
+
+
+def _reference_profile(point: dict[str, Any]) -> dict[str, Any]:
+    raw_profile = point.get("reference_profile")
+    return raw_profile if isinstance(raw_profile, dict) else {}
+
+
+def _profile_section(point: dict[str, Any], section: str) -> dict[str, Any]:
+    raw_section = _reference_profile(point).get(section)
+    return raw_section if isinstance(raw_section, dict) else {}
+
+
+def _profile_float(
+    point: dict[str, Any],
+    section: str,
+    key: str,
+    default: float = 0.0,
+) -> float:
+    raw_value = _profile_section(point, section).get(key)
+    if raw_value is None:
+        return default
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(value):
+        return default
+    return value
+
+
+def _profile_month_factor(
+    point: dict[str, Any],
+    timestamp: datetime,
+    factor_type: str,
+) -> float:
+    balance = _profile_section(point, "balance")
+    raw_factors = balance.get(f"{factor_type}_month_factors")
+    if not isinstance(raw_factors, dict):
+        return 1.0
+
+    raw_value = raw_factors.get(str(timestamp.month))
+    if raw_value is None:
+        return 1.0
+    try:
+        factor = float(raw_value)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(factor):
+        return 1.0
+    return max(0.35, min(1.85, factor))
+
+
+def _production_primary_filiere(point: dict[str, Any]) -> str:
+    production = _profile_section(point, "production")
+    primary = production.get("primary_filiere")
+    if isinstance(primary, str) and primary:
+        return primary
+    return "autres_filieres"
+
+
+def _production_shape(
+    point: dict[str, Any],
+    timestamp: datetime,
+) -> float:
+    primary = _production_primary_filiere(point)
+    hour = timestamp.hour + timestamp.minute / 60
+    date_key = timestamp.date().isoformat()
+    day_of_year = timestamp.timetuple().tm_yday
+    summer_angle = (day_of_year - 190) / 365.2425 * math.tau
+
+    if primary == "photovoltaique":
+        if hour < 5.5 or hour > 21:
+            return 0.0
+        daylight = _gaussian_peak(hour, 13.0, 3.3)
+        season = 0.78 + 0.42 * max(0.0, math.cos(summer_angle))
+        return 3.1 * daylight * season
+
+    if primary == "eolien":
+        phase = _stable_factor(
+            point["prm"], date_key, "wind-phase", lower=0, upper=math.tau
+        )
+        gust = _stable_gaussian(point["prm"], date_key, "wind", stddev=0.12)
+        return max(0.18, 1.0 + 0.22 * math.sin(hour / 24 * math.tau + phase) + gust)
+
+    if primary == "hydraulique":
+        spring_angle = (day_of_year - 105) / 365.2425 * math.tau
+        return max(0.4, 1.0 + 0.22 * math.cos(spring_angle))
+
+    if primary in {"bio_energie", "cogeneration"}:
+        jitter = _stable_gaussian(point["prm"], date_key, primary, stddev=0.035)
+        return max(0.72, min(1.24, 1.0 + jitter))
+
+    jitter = _stable_gaussian(point["prm"], date_key, "other-production", stddev=0.08)
+    return max(0.35, min(1.45, 1.0 + jitter))
+
+
+def _mock_production_power_kw(point: dict[str, Any], timestamp: datetime) -> float:
+    annual_mwh = _profile_float(point, "production", "annual_production_mwh")
+    if annual_mwh <= 0:
+        return 0.0
+
+    average_kw = annual_mwh * 1000 / 8760
+    shape = _production_shape(point, timestamp)
+    if shape <= 0:
+        return 0.0
+
+    jitter = _stable_gaussian(
+        point["prm"],
+        timestamp.isoformat(),
+        "production-jitter",
+        stddev=0.035,
+    )
+    power_kw = (
+        average_kw
+        * shape
+        * _profile_month_factor(point, timestamp, "production")
+        * max(0.82, min(1.18, 1.0 + jitter))
+    )
+    return round(max(0.0, min(power_kw, average_kw * 8.0)), 3)
 
 
 def _iter_load_curve_rows(
@@ -441,6 +572,34 @@ def _iter_load_curve_rows(
 
     while current < final:
         power_kw = _mock_power_kw(point, current)
+        rows.append(
+            {
+                "timestamp": current,
+                "energy_kwh": round(power_kw * DEFAULT_INTERVAL_MINUTES / 60, 3),
+                "power_kw": power_kw,
+            }
+        )
+        current += step
+    return rows
+
+
+def _iter_production_curve_rows(
+    point: dict[str, Any],
+    start_date: date,
+    end_date: date,
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    if _profile_float(point, "production", "annual_production_mwh") <= 0:
+        return rows
+
+    current = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+    final = datetime.combine(
+        end_date + timedelta(days=1), time.min, tzinfo=timezone.utc
+    )
+    step = timedelta(minutes=DEFAULT_INTERVAL_MINUTES)
+
+    while current < final:
+        power_kw = _mock_production_power_kw(point, current)
         rows.append(
             {
                 "timestamp": current,
@@ -485,12 +644,14 @@ def _write_usage_point_energy(
         "source": ENEDIS_SOURCE_TYPE,
         "ingestion_run_id": run_id,
         "interval_minutes": DEFAULT_INTERVAL_MINUTES,
-        "direction": "CONS",
         "updated_at": now,
     }
+    consumption_common = {**common, "direction": "CONS"}
 
     for row in rows:
-        if _upsert_energy_doc({**common, **row, "measure_type": LOAD_CURVE_MEASURE}):
+        if _upsert_energy_doc(
+            {**consumption_common, **row, "measure_type": LOAD_CURVE_MEASURE}
+        ):
             records_loaded += 1
 
     by_day: dict[date, list[dict[str, Any]]] = {}
@@ -503,7 +664,7 @@ def _write_usage_point_energy(
         max_power = max(float(row["power_kw"]) for row in day_rows)
         if _upsert_energy_doc(
             {
-                **common,
+                **consumption_common,
                 "timestamp": timestamp,
                 "measure_type": DAILY_CONSUMPTION_MEASURE,
                 "energy_kwh": total_energy,
@@ -513,9 +674,53 @@ def _write_usage_point_energy(
             records_loaded += 1
         if _upsert_energy_doc(
             {
-                **common,
+                **consumption_common,
                 "timestamp": timestamp,
                 "measure_type": MAX_POWER_MEASURE,
+                "energy_kwh": total_energy,
+                "power_kw": max_power,
+            }
+        ):
+            records_loaded += 1
+
+    production_rows = _iter_production_curve_rows(point, start_date, end_date)
+    if not production_rows:
+        return records_loaded
+
+    production_common = {**common, "direction": "PROD"}
+    for row in production_rows:
+        if _upsert_energy_doc(
+            {
+                **production_common,
+                **row,
+                "measure_type": PRODUCTION_LOAD_CURVE_MEASURE,
+            }
+        ):
+            records_loaded += 1
+
+    production_by_day: dict[date, list[dict[str, Any]]] = {}
+    for row in production_rows:
+        production_by_day.setdefault(row["timestamp"].date(), []).append(row)
+
+    for day, day_rows in production_by_day.items():
+        timestamp = datetime.combine(day, time.min, tzinfo=timezone.utc)
+        total_energy = sum(float(row["energy_kwh"]) for row in day_rows)
+        max_power = max(float(row["power_kw"]) for row in day_rows)
+        if _upsert_energy_doc(
+            {
+                **production_common,
+                "timestamp": timestamp,
+                "measure_type": DAILY_PRODUCTION_MEASURE,
+                "energy_kwh": total_energy,
+                "power_kw": max_power,
+            }
+        ):
+            records_loaded += 1
+        if _upsert_energy_doc(
+            {
+                **production_common,
+                "timestamp": timestamp,
+                "measure_type": MAX_PRODUCTION_POWER_MEASURE,
                 "energy_kwh": total_energy,
                 "power_kw": max_power,
             }

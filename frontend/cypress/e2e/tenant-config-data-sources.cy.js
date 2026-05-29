@@ -112,4 +112,55 @@ describe('tenant configuration and Enedis data source flows', () => {
     )
     cy.contains('.sync-history-row', '48').should('be.visible')
   })
+
+  it('loads generated Enedis profile metadata without leaking it on save', () => {
+    const generatedSource = clone(enedisDataSourceResponse)
+    generatedSource.usage_points[0].reference_profile = {
+      generation_fingerprint: 'excel-profile-1',
+      geo: {
+        code_region: '84',
+        code_departement: '69',
+        code_epci: '200000001',
+      },
+      consumption: {
+        annual_consumption_mwh: 120,
+      },
+      production: {
+        primary_filiere: 'photovoltaique',
+        annual_production_mwh: 24,
+      },
+    }
+
+    cy.intercept(
+      { method: 'GET', pathname: '/api/v1/data-sources' },
+      generatedSource,
+    ).as('generatedDataSource')
+    cy.intercept(
+      { method: 'GET', pathname: '/api/v1/data-sources/sync/history' },
+      { items: [] },
+    )
+    cy.intercept('PUT', '/api/v1/data-sources', (req) => {
+      expect(req.body.usage_points[0]).not.to.have.property('reference_profile')
+      req.reply({
+        body: {
+          ...generatedSource,
+          ...req.body,
+        },
+      })
+    }).as('saveGeneratedDataSource')
+
+    cy.visitAuthenticated('/admin/data-sources')
+    cy.wait('@generatedDataSource')
+
+    field('Type de source').should('have.value', 'enedis_mock')
+    field('PRM').should('have.value', '12345678901234')
+    field('Batiment').should('have.value', 'building-a')
+    cy.contains('PRM actifs').should('be.visible')
+    cy.contains('button', 'Enregistrer').click()
+
+    cy.wait('@saveGeneratedDataSource')
+    cy.contains('Source de donnees enregistree pour Acme Energy.').should(
+      'be.visible',
+    )
+  })
 })
