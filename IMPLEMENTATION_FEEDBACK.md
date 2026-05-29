@@ -190,3 +190,13 @@ debugging notes.
 - Action next time: Download small, sorted Excel samples for offline fixtures,
   document the source URL, and parse columns by normalized names instead of
   hard-coding accented headers.
+
+### 2026-05-29 - Enedis reference population - Ignored source workbooks
+- Context: The real Enedis population workbooks live under `Documentation/`,
+  which is ignored by Git and unavailable to CI by default.
+- Feedback: Runtime loaders can use the local real workbooks, but regression
+  tests should generate compact workbook fixtures instead of depending on
+  ignored local files.
+- Action next time: Keep Excel population tests self-contained with temporary
+  `.xlsx` files, and make the production loader fall back gracefully when local
+  reference workbooks are absent.

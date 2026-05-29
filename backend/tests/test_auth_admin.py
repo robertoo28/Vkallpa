@@ -1,6 +1,7 @@
 import io
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from typing import Any
 
 import mongomock
 import pandas as pd
@@ -22,6 +23,7 @@ from backend.app.core.mongo import (
 from backend.app.core.settings import settings
 from backend.app.data_sources.scheduler import run_due_scheduled_syncs
 from backend.app.main import app
+from backend.app.services import enedis_onboarding
 
 
 class FakeRepo:
@@ -63,6 +65,18 @@ class FakeRepo:
         if blob_name not in self._buildings:
             raise RuntimeError("Missing blob")
         return self._df.copy()
+
+
+class EmptyReferencePopulation:
+    """Population stub for tests that do not exercise Excel sampling."""
+
+    def sample_usage_point_profile(
+        self,
+        tenant_id: str,
+        company_name: str,
+        index: int,
+    ) -> None:
+        return None
 
 
 @pytest.fixture
@@ -844,7 +858,14 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
 
 def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     client: TestClient,
+    monkeypatch: Any,
 ) -> None:
+    monkeypatch.setattr(
+        enedis_onboarding,
+        "load_reference_population",
+        lambda: EmptyReferencePopulation(),
+    )
+
     admin = login(client, "admin", "admin")
     admin_headers = auth_headers(admin["access_token"])
 
@@ -923,10 +944,13 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     )
     assert run is not None
     assert run["status"] == "completed"
-    assert run["records_loaded"] == 100
+    expected_records = (
+        200 if all(point.get("reference_profile") for point in first_points) else 100
+    )
+    assert run["records_loaded"] == expected_records
     assert (
         get_energy_data_collection().count_documents({"tenant_id": "seeded-enedis-one"})
-        == 100
+        == expected_records
     )
 
     company_admin = login(client, "seeded-one-admin@example.com", "secret1")

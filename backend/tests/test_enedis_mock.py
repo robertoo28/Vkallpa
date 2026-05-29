@@ -14,9 +14,11 @@ from backend.app.core.mongo import (
 from backend.app.data_sources.schemas import EnedisUsagePointRequest
 from backend.app.services.enedis_mock import (
     DAILY_CONSUMPTION_MEASURE,
+    DAILY_PRODUCTION_MEASURE,
     ENEDIS_SOURCE_TYPE,
     LOAD_CURVE_MEASURE,
     MAX_SUBSCRIBED_POWER_RATIO,
+    PRODUCTION_LOAD_CURVE_MEASURE,
     sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
@@ -115,3 +117,69 @@ def test_enedis_sync_generates_repeatable_realistic_noise(
 
     assert second_result["records_loaded"] == 0
     assert daily_energy_values(tenant_id) == first_daily_values
+
+
+def test_enedis_sync_writes_reference_profile_production_separately(
+    enedis_database: Database,
+) -> None:
+    tenant_id = "producer-tenant"
+    seed_mock_source(tenant_id)
+    upsert_usage_points(
+        tenant_id,
+        [
+            EnedisUsagePointRequest(
+                prm="12345678901234",
+                building_id="producer-campus",
+                label="Producer Campus",
+                authorization_status="active",
+                meter_type="Linky",
+                segment="C4",
+                subscribed_power_kva=72,
+                address="1 Rue du Test",
+                reference_profile={
+                    "generation_id": "abc123",
+                    "production": {
+                        "primary_filiere": "photovoltaique",
+                        "annual_production_mwh": 48.0,
+                    },
+                    "balance": {
+                        "consumption_month_factors": {"1": 1.0},
+                        "production_month_factors": {"1": 1.0},
+                    },
+                },
+            )
+        ],
+    )
+
+    result = sync_enedis_mock_for_tenant(
+        tenant_id,
+        "2024-01-01",
+        "2024-01-01",
+    )
+
+    assert result["records_loaded"] == 100
+    consumption_docs = get_energy_data_collection().count_documents(
+        {
+            "tenant_id": tenant_id,
+            "measure_type": LOAD_CURVE_MEASURE,
+            "direction": "CONS",
+        }
+    )
+    production_docs = get_energy_data_collection().count_documents(
+        {
+            "tenant_id": tenant_id,
+            "measure_type": PRODUCTION_LOAD_CURVE_MEASURE,
+            "direction": "PROD",
+        }
+    )
+    daily_production = get_energy_data_collection().find_one(
+        {
+            "tenant_id": tenant_id,
+            "measure_type": DAILY_PRODUCTION_MEASURE,
+            "direction": "PROD",
+        }
+    )
+    assert consumption_docs == 48
+    assert production_docs == 48
+    assert daily_production is not None
+    assert float(daily_production["energy_kwh"]) > 0

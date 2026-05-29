@@ -58,6 +58,7 @@ class EnedisUsagePointRequest(BaseModel):
     address: str | None = None
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    reference_profile: dict[str, Any] | None = None
 
     @field_validator("prm", "building_id", "label", "meter_type", mode="before")
     @classmethod

@@ -25,6 +25,10 @@ from .enedis_mock import (
     sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
+from .enedis_reference_population import (
+    EnedisReferencePopulation,
+    load_reference_population,
+)
 from .enedis_reference_profiles import select_reference_curve
 
 ENEDIS_DEFAULT_FIELD_MAPPING = {
@@ -144,6 +148,89 @@ def _reference_power_for_variant(
     return rounded_power, _segment_for_power(rounded_power)
 
 
+def _profile_text(reference_profile: dict[str, Any], section: str, key: str) -> str:
+    value = reference_profile.get(section, {})
+    if not isinstance(value, dict):
+        return ""
+    raw = value.get(key)
+    return str(raw).strip() if raw is not None else ""
+
+
+def _variant_for_reference_profile(
+    reference_profile: dict[str, Any] | None,
+    fallback: tuple[str, str],
+) -> tuple[str, str]:
+    if reference_profile is None:
+        return fallback
+
+    sector = _profile_text(reference_profile, "consumption", "code_grand_secteur")
+    primary_filiere = _profile_text(reference_profile, "production", "primary_filiere")
+    if sector == "INDUSTRIE":
+        return "atelier", "Atelier"
+    if sector == "TERTIAIRE":
+        return "siege", "Siege"
+    if sector == "PETIT_PROFESSIONNEL":
+        return "agence", "Agence"
+    if sector == "AGRICULTURE":
+        return "centre-logistique", "Centre logistique"
+    if primary_filiere == "photovoltaique":
+        return "campus", "Campus"
+    return fallback
+
+
+def _city_for_reference_profile(reference_profile: dict[str, Any] | None) -> str:
+    if reference_profile is None:
+        return CITY_NAMES[secrets.randbelow(len(CITY_NAMES))]
+    city = _profile_text(reference_profile, "geo", "nom_commune")
+    if city:
+        return city
+    city = _profile_text(reference_profile, "geo", "nom_epci")
+    return city or CITY_NAMES[secrets.randbelow(len(CITY_NAMES))]
+
+
+def _power_for_reference_profile(
+    reference_profile: dict[str, Any] | None,
+    variant_slug: str,
+    tenant_id: str,
+    index: int,
+) -> tuple[float, EnedisSegment]:
+    if reference_profile is None:
+        return _reference_power_for_variant(variant_slug, tenant_id, index)
+
+    contract = reference_profile.get("contract", {})
+    if not isinstance(contract, dict):
+        return _reference_power_for_variant(variant_slug, tenant_id, index)
+
+    raw_power = contract.get("subscribed_power_kva")
+    if raw_power is None:
+        return _reference_power_for_variant(variant_slug, tenant_id, index)
+    try:
+        power = float(raw_power)
+    except (TypeError, ValueError):
+        return _reference_power_for_variant(variant_slug, tenant_id, index)
+    if not math.isfinite(power) or power <= 0:
+        return _reference_power_for_variant(variant_slug, tenant_id, index)
+    return round(max(6.0, power), 1), _segment_for_power(power)
+
+
+def _sample_reference_profile(
+    population: EnedisReferencePopulation,
+    tenant_id: str,
+    company_name: str,
+    index: int,
+    used_fingerprints: set[str],
+) -> dict[str, Any] | None:
+    for _ in range(8):
+        profile = population.sample_usage_point_profile(tenant_id, company_name, index)
+        if profile is None:
+            return None
+        fingerprint = str(profile.get("generation_fingerprint") or "")
+        if fingerprint and fingerprint not in used_fingerprints:
+            used_fingerprints.add(fingerprint)
+            return profile
+    return None
+
+
 def build_mock_usage_points(
     tenant_id: str,
     company_name: str,
@@ -155,15 +242,31 @@ def build_mock_usage_points(
     company_label = company_name.strip() or tenant_id
     offset = secrets.randbelow(len(BUILDING_VARIANTS))
     seen_prms: set[str] = set()
+    used_fingerprints: set[str] = set()
+    population = load_reference_population()
     usage_points: list[EnedisUsagePointRequest] = []
 
     for index in range(building_count):
-        variant_slug, variant_label = BUILDING_VARIANTS[
-            (offset + index) % len(BUILDING_VARIANTS)
-        ]
-        city = CITY_NAMES[secrets.randbelow(len(CITY_NAMES))]
+        fallback_variant = BUILDING_VARIANTS[(offset + index) % len(BUILDING_VARIANTS)]
+        reference_profile = _sample_reference_profile(
+            population,
+            tenant_id,
+            company_name,
+            index,
+            used_fingerprints,
+        )
+        variant_slug, variant_label = _variant_for_reference_profile(
+            reference_profile,
+            fallback_variant,
+        )
+        city = _city_for_reference_profile(reference_profile)
         street = STREET_NAMES[secrets.randbelow(len(STREET_NAMES))]
-        power, segment = _reference_power_for_variant(variant_slug, tenant_id, index)
+        power, segment = _power_for_reference_profile(
+            reference_profile,
+            variant_slug,
+            tenant_id,
+            index,
+        )
         building_suffix = index + 1
         building_id = f"{tenant_slug}-{variant_slug}-{building_suffix}"
         label = f"{company_label} {variant_label} {building_suffix}"
@@ -177,6 +280,7 @@ def build_mock_usage_points(
                 segment=segment,
                 subscribed_power_kva=power,
                 address=f"{12 + secrets.randbelow(87)} {street}, {city}",
+                reference_profile=reference_profile,
             )
         )
 
