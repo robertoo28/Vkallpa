@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import hashlib
+import math
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -14,6 +15,7 @@ from ..core.mongo import (
 )
 from ..data_sources.schemas import (
     AuthorizationStatus,
+    EnedisSegment,
     EnedisUsagePointRequest,
     SyncFrequency,
 )
@@ -23,6 +25,7 @@ from .enedis_mock import (
     sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
+from .enedis_reference_profiles import select_reference_curve
 
 ENEDIS_DEFAULT_FIELD_MAPPING = {
     "timestamp": "Date",
@@ -42,8 +45,22 @@ BUILDING_VARIANTS = (
     ("showroom", "Showroom"),
     ("agence", "Agence"),
 )
-SEGMENTS = ("C5", "C4", "C3")
-SUBSCRIBED_POWER_KVA = (18, 24, 30, 36, 42, 60, 72, 90)
+PREFERRED_ARCHETYPE_POWER_KVA = {
+    "campus": 36.0,
+    "industrial": 180.0,
+    "laboratory": 120.0,
+    "office": 72.0,
+}
+VARIANT_ARCHETYPES = {
+    "agence": "office",
+    "atelier": "industrial",
+    "campus": "campus",
+    "centre-logistique": "industrial",
+    "entrepot": "industrial",
+    "laboratoire": "laboratory",
+    "showroom": "office",
+    "siege": "office",
+}
 STREET_NAMES = (
     "Rue de l Energie",
     "Avenue des Reseaux",
@@ -68,25 +85,63 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _seed_int(*parts: str) -> int:
-    raw = "|".join(parts).encode("utf-8")
-    return int(hashlib.sha256(raw).hexdigest()[:16], 16)
-
-
 def _slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
     return slug or "tenant"
 
 
-def _build_prm(tenant_id: str, index: int, seen: set[str]) -> str:
-    seed = _seed_int(tenant_id, str(index), "prm")
-    number = 10_000_000_000_000 + seed % 90_000_000_000_000
+def _random_unit_interval() -> float:
+    return (secrets.randbits(53) + 1) / float(2**53 + 1)
+
+
+def _random_gaussian(mean: float, stddev: float) -> float:
+    first = max(_random_unit_interval(), 1e-9)
+    second = _random_unit_interval()
+    z_score = math.sqrt(-2 * math.log(first)) * math.cos(math.tau * second)
+    return mean + stddev * z_score
+
+
+def _bounded_gaussian(mean: float, stddev: float, lower: float, upper: float) -> float:
+    return max(lower, min(upper, _random_gaussian(mean, stddev)))
+
+
+def _segment_for_power(subscribed_power_kva: float) -> EnedisSegment:
+    if subscribed_power_kva <= 36:
+        return "C5"
+    if subscribed_power_kva <= 250:
+        return "C4"
+    return "C3"
+
+
+def _build_prm(seen: set[str]) -> str:
+    number = 10_000_000_000_000 + secrets.randbelow(90_000_000_000_000)
     prm = f"{number:014d}"
     while prm in seen:
-        number += 1
+        number = 10_000_000_000_000 + secrets.randbelow(90_000_000_000_000)
         prm = f"{number % 100_000_000_000_000:014d}"
     seen.add(prm)
     return prm
+
+
+def _reference_power_for_variant(
+    variant_slug: str,
+    tenant_id: str,
+    index: int,
+) -> tuple[float, EnedisSegment]:
+    archetype = VARIANT_ARCHETYPES.get(variant_slug, "campus")
+    preferred_power = PREFERRED_ARCHETYPE_POWER_KVA[archetype]
+    random_token = secrets.token_hex(8)
+    curve = select_reference_curve(
+        archetype,
+        preferred_power,
+        tenant_id,
+        str(index),
+        random_token,
+    )
+    base_power = preferred_power if curve is None else curve.subscribed_power_kva
+    noisy_power = base_power * _bounded_gaussian(1.0, 0.12, 0.72, 1.32)
+    rounded_power = round(max(6.0, noisy_power), 1)
+    return rounded_power, _segment_for_power(rounded_power)
 
 
 def build_mock_usage_points(
@@ -98,7 +153,7 @@ def build_mock_usage_points(
     """Build varied Enedis mock usage points for a new tenant."""
     tenant_slug = _slugify(tenant_id)
     company_label = company_name.strip() or tenant_id
-    offset = _seed_int(tenant_id, company_name, "offset")
+    offset = secrets.randbelow(len(BUILDING_VARIANTS))
     seen_prms: set[str] = set()
     usage_points: list[EnedisUsagePointRequest] = []
 
@@ -106,22 +161,22 @@ def build_mock_usage_points(
         variant_slug, variant_label = BUILDING_VARIANTS[
             (offset + index) % len(BUILDING_VARIANTS)
         ]
-        city = CITY_NAMES[(offset + index * 3) % len(CITY_NAMES)]
-        street = STREET_NAMES[(offset + index * 5) % len(STREET_NAMES)]
-        power = SUBSCRIBED_POWER_KVA[(offset + index * 2) % len(SUBSCRIBED_POWER_KVA)]
+        city = CITY_NAMES[secrets.randbelow(len(CITY_NAMES))]
+        street = STREET_NAMES[secrets.randbelow(len(STREET_NAMES))]
+        power, segment = _reference_power_for_variant(variant_slug, tenant_id, index)
         building_suffix = index + 1
         building_id = f"{tenant_slug}-{variant_slug}-{building_suffix}"
         label = f"{company_label} {variant_label} {building_suffix}"
         usage_points.append(
             EnedisUsagePointRequest(
-                prm=_build_prm(tenant_id, index, seen_prms),
+                prm=_build_prm(seen_prms),
                 building_id=building_id,
                 label=label,
                 authorization_status=authorization_status,
                 meter_type="Linky",
-                segment=SEGMENTS[(offset + index) % len(SEGMENTS)],
-                subscribed_power_kva=float(power),
-                address=f"{12 + (offset + index * 7) % 87} {street}, {city}",
+                segment=segment,
+                subscribed_power_kva=power,
+                address=f"{12 + secrets.randbelow(87)} {street}, {city}",
             )
         )
 

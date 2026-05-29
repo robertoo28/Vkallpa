@@ -181,3 +181,12 @@ debugging notes.
   reload, or explicitly drain intermediate requests after each user action.
 - Action next time: Alias wildcard analytics endpoints, reuse a shared query
   builder in the UI, and verify session persistence as part of the E2E.
+
+### 2026-05-28 - Enedis mock - Data Fair Excel samples
+- Context: Realistic Enedis mock curves needed public Excel data without
+  downloading millions of rows into the repository.
+- Feedback: Enedis Open Data now exposes Data Fair endpoints where XLSX exports
+  are practical when bounded with `size=10000` and sorted by `-horodate`.
+- Action next time: Download small, sorted Excel samples for offline fixtures,
+  document the source URL, and parse columns by normalized names instead of
+  hard-coding accented headers.
