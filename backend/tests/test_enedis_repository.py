@@ -22,6 +22,7 @@ from backend.app.services.data_repository import (
 )
 from backend.app.services.enedis_mock import (
     LOAD_CURVE_MEASURE,
+    SUBMETER_LOAD_CURVE_MEASURE_PREFIX,
     EnedisMongoRepository,
 )
 
@@ -66,9 +67,38 @@ def insert_load_curve(
             "building_id": building_id,
             "site_id": building_id,
             "building_label": "Campus A",
+            "site_label": "Campus A",
+            "meter_role": "main",
             "prm": "12345678901234",
             "timestamp": timestamp,
             "measure_type": LOAD_CURVE_MEASURE,
+            "energy_kwh": energy_kwh,
+            "power_kw": power_kw,
+        }
+    )
+
+
+def insert_submeter_load_curve(
+    tenant_id: str,
+    building_id: str,
+    site_id: str,
+    site_label: str,
+    timestamp: datetime,
+    energy_kwh: float,
+    power_kw: float,
+) -> None:
+    slug = site_id.rsplit("__", 1)[-1]
+    get_energy_data_collection().insert_one(
+        {
+            "tenant_id": tenant_id,
+            "building_id": building_id,
+            "site_id": site_id,
+            "building_label": "Campus A",
+            "site_label": site_label,
+            "meter_role": "submeter",
+            "prm": "12345678901234",
+            "timestamp": timestamp,
+            "measure_type": f"{SUBMETER_LOAD_CURVE_MEASURE_PREFIX}:{slug}",
             "energy_kwh": energy_kwh,
             "power_kw": power_kw,
         }
@@ -130,6 +160,63 @@ def test_accueil_summary_loads_enedis_buildings_without_excel_extension(
             "level": 0,
             "type": "parent",
         }
+    ]
+
+
+def test_accueil_summary_groups_enedis_submeters_under_parent(
+    enedis_database: Database,
+) -> None:
+    timestamp = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
+    insert_usage_point("tenant-a", "campus-a", "Campus A")
+    insert_load_curve("tenant-a", "campus-a", timestamp, 20.0, 40.0)
+    insert_submeter_load_curve(
+        "tenant-a",
+        "campus-a",
+        "campus-a__cvc",
+        "Campus A - Compteur CVC",
+        timestamp,
+        8.0,
+        16.0,
+    )
+    insert_submeter_load_curve(
+        "tenant-a",
+        "campus-a",
+        "campus-a__eclairage",
+        "Campus A - Compteur eclairage",
+        timestamp,
+        4.0,
+        8.0,
+    )
+
+    repository = EnedisMongoRepository("tenant-a", allowed_buildings=["campus-a"])
+
+    assert repository.list_blobs() == ["campus-a"]
+    assert "campus-a__cvc" in repository.list_summary_blobs()
+    assert repository.get_parent_mapping()["campus-a__cvc"] == "campus-a"
+
+    summary = build_accueil_summary(cast(DataRepository, repository))
+    table = cast(list[dict[str, object]], summary["table"])
+
+    assert summary["total_annual_kwh"] == 20.0
+    assert table[:3] == [
+        {
+            "building": "Campus A",
+            "consumption_kwh": 20.0,
+            "level": 0,
+            "type": "parent",
+        },
+        {
+            "building": "Campus A - Compteur CVC",
+            "consumption_kwh": 8.0,
+            "level": 1,
+            "type": "child",
+        },
+        {
+            "building": "Campus A - Compteur eclairage",
+            "consumption_kwh": 4.0,
+            "level": 1,
+            "type": "child",
+        },
     ]
 
 

@@ -106,7 +106,7 @@ export const azureDataSourceResponse = {
 
 export const enedisDataSourceResponse = {
   source_type: 'enedis_mock',
-  name: 'Enedis mock SGE',
+  name: 'Enedis',
   container_name: null,
   blob_prefix: null,
   default_sheet_name: null,

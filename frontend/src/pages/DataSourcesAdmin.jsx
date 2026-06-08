@@ -227,7 +227,7 @@ const DataSourcesAdmin = () => {
     setConfig((current) => ({
       ...current,
       source_type: value,
-      name: value === 'enedis_mock' ? 'Enedis mock SGE' : 'Azure Blob Storage',
+      name: value === 'enedis_mock' ? 'Enedis' : 'Azure Blob Storage',
       usage_points:
         value === 'enedis_mock' && current.usage_points.length === 0
           ? [emptyUsagePoint]
@@ -281,10 +281,16 @@ const DataSourcesAdmin = () => {
   }
 
   const buildConfigPayload = () => ({
-    ...config,
     tenant_id: selectedTenant,
-    usage_points: config.usage_points.map(cleanUsagePoint),
+    source_type: config.source_type,
+    name: config.name,
+    container_name: config.container_name || null,
+    blob_prefix: config.blob_prefix || null,
+    default_sheet_name: config.default_sheet_name || null,
     field_mapping: cleanMapping(config.field_mapping),
+    sync_frequency: config.sync_frequency,
+    connection_status: config.connection_status,
+    usage_points: config.usage_points.map(cleanUsagePoint),
   })
 
   const handleSave = async (event) => {
@@ -382,7 +388,7 @@ const DataSourcesAdmin = () => {
             <div>
               <h3>
                 {config.source_type === 'enedis_mock'
-                  ? 'Source Enedis mock'
+                  ? 'Source Enedis'
                   : 'Source Azure Blob Storage'}
               </h3>
               <p className="panel-subtitle">{selectedTenantName}</p>
@@ -413,7 +419,7 @@ const DataSourcesAdmin = () => {
                 onChange={(event) => handleSourceTypeChange(event.target.value)}
               >
                 <option value="azure_blob">Azure Blob Storage</option>
-                <option value="enedis_mock">Enedis mock SGE</option>
+                <option value="enedis_mock">Enedis</option>
               </select>
             </div>
             <div>

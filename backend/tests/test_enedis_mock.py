@@ -19,6 +19,7 @@ from backend.app.services.enedis_mock import (
     LOAD_CURVE_MEASURE,
     MAX_SUBSCRIBED_POWER_RATIO,
     PRODUCTION_LOAD_CURVE_MEASURE,
+    SUBMETER_LOAD_CURVE_MEASURE_PREFIX,
     sync_enedis_mock_for_tenant,
     upsert_usage_points,
 )
@@ -85,6 +86,17 @@ def load_curve_power_values(tenant_id: str) -> list[float]:
     return [float(doc["power_kw"]) for doc in docs.sort("timestamp", 1)]
 
 
+def submeter_load_curve_docs(tenant_id: str) -> list[dict]:
+    docs = get_energy_data_collection().find({"tenant_id": tenant_id})
+    return [
+        doc
+        for doc in docs
+        if str(doc.get("measure_type", "")).startswith(
+            f"{SUBMETER_LOAD_CURVE_MEASURE_PREFIX}:"
+        )
+    ]
+
+
 def test_enedis_sync_generates_repeatable_realistic_noise(
     enedis_database: Database,
 ) -> None:
@@ -98,7 +110,7 @@ def test_enedis_sync_generates_repeatable_realistic_noise(
         "2024-01-05",
     )
 
-    assert first_result["records_loaded"] == 250
+    assert first_result["records_loaded"] == 1450
     first_daily_values = daily_energy_values(tenant_id)
     assert len(first_daily_values) == 5
     mean_daily = sum(first_daily_values) / len(first_daily_values)
@@ -108,6 +120,11 @@ def test_enedis_sync_generates_repeatable_realistic_noise(
     assert len(power_values) == 5 * 48
     assert max(power_values) <= 36 * MAX_SUBSCRIBED_POWER_RATIO
     assert len({round(value, 2) for value in power_values}) > 24
+    submeter_docs = submeter_load_curve_docs(tenant_id)
+    assert len(submeter_docs) == 5 * 48 * 5
+    assert {doc["meter_role"] for doc in submeter_docs} == {"submeter"}
+    assert {doc["building_id"] for doc in submeter_docs} == {"campus-noise"}
+    assert len({doc["site_id"] for doc in submeter_docs}) == 5
 
     second_result = sync_enedis_mock_for_tenant(
         tenant_id,
@@ -157,7 +174,7 @@ def test_enedis_sync_writes_reference_profile_production_separately(
         "2024-01-01",
     )
 
-    assert result["records_loaded"] == 100
+    assert result["records_loaded"] == 340
     consumption_docs = get_energy_data_collection().count_documents(
         {
             "tenant_id": tenant_id,
@@ -181,5 +198,6 @@ def test_enedis_sync_writes_reference_profile_production_separately(
     )
     assert consumption_docs == 48
     assert production_docs == 48
+    assert len(submeter_load_curve_docs(tenant_id)) == 48 * 5
     assert daily_production is not None
     assert float(daily_production["energy_kwh"]) > 0

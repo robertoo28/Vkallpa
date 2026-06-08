@@ -32,10 +32,19 @@ MAX_POWER_MEASURE = "max_power"
 PRODUCTION_LOAD_CURVE_MEASURE = "production_load_curve"
 DAILY_PRODUCTION_MEASURE = "daily_production"
 MAX_PRODUCTION_POWER_MEASURE = "max_production_power"
+SUBMETER_LOAD_CURVE_MEASURE_PREFIX = "submeter_load_curve"
 DEFAULT_INTERVAL_MINUTES = 30
 MIN_POWER_KW = 0.05
 MAX_SUBSCRIBED_POWER_RATIO = 0.97
 SyncTrigger = Literal["manual", "scheduled"]
+
+SUBMETER_PROFILES: tuple[dict[str, str | float], ...] = (
+    {"slug": "cvc", "label": "Compteur CVC", "share": 0.34},
+    {"slug": "eclairage", "label": "Compteur eclairage", "share": 0.18},
+    {"slug": "prises", "label": "Zone prises de courant", "share": 0.16},
+    {"slug": "ventilation", "label": "Compteur ventilation", "share": 0.14},
+    {"slug": "auxiliaires", "label": "Zone auxiliaires", "share": 0.08},
+)
 
 
 def _utcnow() -> datetime:
@@ -299,6 +308,113 @@ def _usage_profile(point: dict[str, Any]) -> str:
     if any(term in descriptor for term in ("showroom", "agence", "siege")):
         return "office"
     return "campus"
+
+
+def _submeter_measure_type(slug: str) -> str:
+    return f"{SUBMETER_LOAD_CURVE_MEASURE_PREFIX}:{slug}"
+
+
+def _submeter_id(building_id: str, slug: str) -> str:
+    return f"{building_id}__{slug}"
+
+
+def _submeter_definitions(point: dict[str, Any]) -> list[dict[str, Any]]:
+    building_id = str(point["building_id"])
+    building_label = str(point.get("label") or building_id)
+    return [
+        {
+            "id": _submeter_id(building_id, str(profile["slug"])),
+            "parent_id": building_id,
+            "slug": str(profile["slug"]),
+            "label": f"{building_label} - {profile['label']}",
+            "share": float(profile["share"]),
+            "measure_type": _submeter_measure_type(str(profile["slug"])),
+        }
+        for profile in SUBMETER_PROFILES
+    ]
+
+
+def _submeter_time_factor(slug: str, timestamp: datetime) -> float:
+    hour = timestamp.hour + timestamp.minute / 60
+    workday = 1.0 if timestamp.weekday() < 5 else 0.62
+    if slug == "cvc":
+        return workday * (
+            0.78
+            + 0.26 * _gaussian_peak(hour, 8.0, 2.0)
+            + 0.20 * _gaussian_peak(hour, 15.0, 3.8)
+        )
+    if slug == "eclairage":
+        return workday * (
+            0.48
+            + 0.30 * _gaussian_peak(hour, 7.5, 1.4)
+            + 0.24 * _gaussian_peak(hour, 18.0, 1.8)
+        )
+    if slug == "prises":
+        return workday * (
+            0.58
+            + 0.22 * _gaussian_peak(hour, 10.0, 2.6)
+            + 0.18 * _gaussian_peak(hour, 15.0, 2.8)
+        )
+    if slug == "ventilation":
+        return workday * (
+            0.70
+            + 0.18 * _gaussian_peak(hour, 9.0, 3.0)
+            + 0.14 * _gaussian_peak(hour, 14.5, 3.0)
+        )
+    return 0.72 + 0.16 * _gaussian_peak(hour, 12.0, 5.0)
+
+
+def _iter_submeter_curve_rows(
+    point: dict[str, Any],
+    parent_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    definitions = _submeter_definitions(point)
+    for parent_row in parent_rows:
+        timestamp = parent_row["timestamp"]
+        date_key = timestamp.date().isoformat()
+        weighted_definitions: list[tuple[dict[str, Any], float]] = []
+        for definition in definitions:
+            slug = str(definition["slug"])
+            jitter = _stable_factor(
+                point["prm"],
+                slug,
+                date_key,
+                "submeter-jitter",
+                lower=0.92,
+                upper=1.08,
+            )
+            weight = float(definition["share"]) * _submeter_time_factor(
+                slug,
+                timestamp,
+            )
+            weighted_definitions.append((definition, weight * jitter))
+
+        total_weight = sum(weight for _, weight in weighted_definitions)
+        if total_weight <= 0:
+            continue
+
+        metered_share = _stable_factor(
+            point["prm"],
+            date_key,
+            "submeter-metered-share",
+            lower=0.72,
+            upper=0.90,
+        )
+        parent_power_kw = float(parent_row["power_kw"])
+        for definition, weight in weighted_definitions:
+            power_kw = parent_power_kw * metered_share * weight / total_weight
+            rows.append(
+                {
+                    "timestamp": timestamp,
+                    "energy_kwh": round(power_kw * DEFAULT_INTERVAL_MINUTES / 60, 3),
+                    "power_kw": round(max(0.0, power_kw), 3),
+                    "site_id": definition["id"],
+                    "site_label": definition["label"],
+                    "measure_type": definition["measure_type"],
+                }
+            )
+    return rows
 
 
 def _daily_load_ratio(point: dict[str, Any], hour: float) -> float:
@@ -640,6 +756,8 @@ def _write_usage_point_energy(
         "building_id": point["building_id"],
         "site_id": point["building_id"],
         "building_label": point["label"],
+        "site_label": point["label"],
+        "meter_role": "main",
         "prm": point["prm"],
         "source": ENEDIS_SOURCE_TYPE,
         "ingestion_run_id": run_id,
@@ -651,6 +769,17 @@ def _write_usage_point_energy(
     for row in rows:
         if _upsert_energy_doc(
             {**consumption_common, **row, "measure_type": LOAD_CURVE_MEASURE}
+        ):
+            records_loaded += 1
+
+    for row in _iter_submeter_curve_rows(point, rows):
+        if _upsert_energy_doc(
+            {
+                **common,
+                **row,
+                "direction": "CONS",
+                "meter_role": "submeter",
+            }
         ):
             records_loaded += 1
 
@@ -952,7 +1081,10 @@ class EnedisMongoRepository:
     def _assert_access(self, building_id: str) -> None:
         if self._allowed_buildings is None:
             return
-        if building_id not in self._allowed_buildings:
+        parent_id = self._parent_id_for_submeter(building_id)
+        if building_id not in self._allowed_buildings and (
+            parent_id is None or parent_id not in self._allowed_buildings
+        ):
             raise BuildingAccessError(f"Access denied for building {building_id}")
 
     def _building_docs(self) -> list[dict[str, Any]]:
@@ -969,7 +1101,61 @@ class EnedisMongoRepository:
                 buildings.append(building_id)
         return buildings
 
+    def list_summary_blobs(self) -> list[str]:
+        """Return parent buildings and generated submeter identifiers."""
+        blobs: list[str] = []
+        seen: set[str] = set()
+        for doc in self._building_docs():
+            building_id = doc["building_id"]
+            if building_id not in seen:
+                blobs.append(building_id)
+                seen.add(building_id)
+            for definition in _submeter_definitions(doc):
+                submeter_id = str(definition["id"])
+                if submeter_id not in seen and self._has_submeter_data(definition):
+                    blobs.append(submeter_id)
+                    seen.add(submeter_id)
+        return blobs
+
+    def get_parent_mapping(self) -> dict[str, str]:
+        """Return generated submeter to parent building relationships."""
+        mapping: dict[str, str] = {}
+        for doc in self._building_docs():
+            for definition in _submeter_definitions(doc):
+                mapping[str(definition["id"])] = str(definition["parent_id"])
+        return mapping
+
+    def _has_submeter_data(self, definition: dict[str, Any]) -> bool:
+        return (
+            get_energy_data_collection().find_one(
+                {
+                    "tenant_id": self._tenant_id,
+                    "building_id": definition["parent_id"],
+                    "site_id": definition["id"],
+                    "measure_type": definition["measure_type"],
+                }
+            )
+            is not None
+        )
+
+    def _parent_id_for_submeter(self, site_id: str) -> str | None:
+        for doc in _active_usage_point_docs(self._tenant_id):
+            for definition in _submeter_definitions(doc):
+                if definition["id"] == site_id:
+                    return str(definition["parent_id"])
+        return None
+
+    def _submeter_definition(self, site_id: str) -> dict[str, Any] | None:
+        for doc in _active_usage_point_docs(self._tenant_id):
+            for definition in _submeter_definitions(doc):
+                if definition["id"] == site_id:
+                    return definition
+        return None
+
     def get_building_label(self, building_id: str) -> str:
+        submeter = self._submeter_definition(building_id)
+        if submeter is not None:
+            return str(submeter["label"])
         doc = get_enedis_usage_points_collection().find_one(
             {"tenant_id": self._tenant_id, "building_id": building_id}
         )
@@ -982,23 +1168,30 @@ class EnedisMongoRepository:
 
     def load_excel(self, blob_name: str, sheet_name: str) -> pd.DataFrame:
         self._assert_access(blob_name)
-        docs = list(
-            get_energy_data_collection()
-            .find(
-                {
-                    "tenant_id": self._tenant_id,
-                    "building_id": blob_name,
-                    "measure_type": LOAD_CURVE_MEASURE,
-                }
-            )
-            .sort("timestamp", 1)
-        )
+        submeter = self._submeter_definition(blob_name)
+        if submeter is None:
+            query = {
+                "tenant_id": self._tenant_id,
+                "building_id": blob_name,
+                "site_id": blob_name,
+                "measure_type": LOAD_CURVE_MEASURE,
+            }
+        else:
+            query = {
+                "tenant_id": self._tenant_id,
+                "building_id": submeter["parent_id"],
+                "site_id": blob_name,
+                "measure_type": submeter["measure_type"],
+            }
+        docs = list(get_energy_data_collection().find(query).sort("timestamp", 1))
         rows = [
             {
                 "Date": doc["timestamp"],
                 "Energie_periode_kWh": float(doc.get("energy_kwh", 0)),
                 "Puissance_moyenne_kW": float(doc.get("power_kw", 0)),
-                "Batiment": doc.get("building_label") or blob_name,
+                "Batiment": doc.get("site_label")
+                or doc.get("building_label")
+                or blob_name,
             }
             for doc in docs
         ]
@@ -1015,11 +1208,21 @@ class EnedisMongoRepository:
     def get_date_range(self, blob_name: str) -> tuple[str, str]:
         self._assert_access(blob_name)
         collection = get_energy_data_collection()
-        query = {
-            "tenant_id": self._tenant_id,
-            "building_id": blob_name,
-            "measure_type": LOAD_CURVE_MEASURE,
-        }
+        submeter = self._submeter_definition(blob_name)
+        if submeter is None:
+            query = {
+                "tenant_id": self._tenant_id,
+                "building_id": blob_name,
+                "site_id": blob_name,
+                "measure_type": LOAD_CURVE_MEASURE,
+            }
+        else:
+            query = {
+                "tenant_id": self._tenant_id,
+                "building_id": submeter["parent_id"],
+                "site_id": blob_name,
+                "measure_type": submeter["measure_type"],
+            }
         first = collection.find_one(query, sort=[("timestamp", 1)])
         last = collection.find_one(query, sort=[("timestamp", -1)])
         if first is None or last is None:

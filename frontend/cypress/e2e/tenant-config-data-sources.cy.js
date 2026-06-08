@@ -51,7 +51,7 @@ describe('tenant configuration and Enedis data source flows', () => {
       expect(req.body).to.deep.include({
         tenant_id: 'acme-energy',
         source_type: 'enedis_mock',
-        name: 'Enedis mock SGE',
+        name: 'Enedis',
         sync_frequency: 'weekly',
         connection_status: 'connected',
       })

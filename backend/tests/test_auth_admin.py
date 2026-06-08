@@ -506,7 +506,7 @@ def build_enedis_source_payload(
     return {
         "tenant_id": tenant_id,
         "source_type": "enedis_mock",
-        "name": "Enedis mock SGE",
+        "name": "Enedis",
         "container_name": None,
         "blob_prefix": None,
         "default_sheet_name": None,
@@ -803,14 +803,18 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     assert accueil.status_code == 200, accueil.text
     accueil_payload = accueil.json()
     assert accueil_payload["total_annual_kwh"] > 0
-    assert accueil_payload["table"] == [
-        {
-            "building": "Campus Enedis A",
-            "consumption_kwh": pytest.approx(accueil_payload["total_annual_kwh"]),
-            "level": 0,
-            "type": "parent",
-        }
-    ]
+    assert accueil_payload["table"][0] == {
+        "building": "Campus Enedis A",
+        "consumption_kwh": pytest.approx(accueil_payload["total_annual_kwh"]),
+        "level": 0,
+        "type": "parent",
+    }
+    assert len(accueil_payload["table"]) == 6
+    assert {item["type"] for item in accueil_payload["table"][1:]} == {"child"}
+    assert any(
+        item["building"] == "Campus Enedis A - Compteur CVC"
+        for item in accueil_payload["table"]
+    )
 
     parc = client.get("/api/v1/dashboard-multi/summary", headers=company_admin_headers)
     assert parc.status_code == 200, parc.text
@@ -917,7 +921,7 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     source = get_data_sources_collection().find_one({"tenant_id": "seeded-enedis-one"})
     assert source is not None
     assert source["source_type"] == "enedis_mock"
-    assert source["name"] == "Enedis mock SGE"
+    assert source["name"] == "Enedis"
 
     first_points = list(
         get_enedis_usage_points_collection()
@@ -944,8 +948,8 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     )
     assert run is not None
     assert run["status"] == "completed"
-    expected_records = (
-        200 if all(point.get("reference_profile") for point in first_points) else 100
+    expected_records = sum(
+        340 if point.get("reference_profile") else 290 for point in first_points
     )
     assert run["records_loaded"] == expected_records
     assert (
