@@ -4,6 +4,7 @@ describe('implemented application screens', () => {
     cy.stubAnalyticsScreens()
     cy.stubTenantConfiguration()
     cy.stubAzureDataSource()
+    cy.stubAnomalies()
   })
 
   it('opens every available screen from the current application routes', () => {

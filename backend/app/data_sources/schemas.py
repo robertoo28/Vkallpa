@@ -232,6 +232,7 @@ class EnedisSyncResponse(BaseModel):
     period_start: str
     period_end: str
     next_sync_at: str | None = None
+    anomaly_scoring: dict[str, Any] | None = None
 
 
 class DataSourceSyncRequest(EnedisSyncRequest):

@@ -36,6 +36,9 @@ class FakeModelStorage:
     def upload_bytes(self, blob_name: str, data: bytes) -> None:
         self.uploads[blob_name] = data
 
+    def download_bytes(self, blob_name: str) -> bytes:
+        return self.uploads[blob_name]
+
 
 @pytest.fixture
 def fake_storage() -> FakeModelStorage:

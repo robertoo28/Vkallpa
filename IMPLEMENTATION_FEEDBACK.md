@@ -237,3 +237,11 @@ debugging notes.
 - Action next time: Keep the manual endpoint for retraining, but trigger the
   initial artifact build from tenant creation and return a non-blocking status
   payload when downstream storage or data readiness fails.
+
+### 2026-06-08 - KAN-27 - API-backed screen smoke fixtures
+- Context: Replacing the Anomalies placeholder with a real screen made the
+  existing route smoke test depend on the new `/anomalies` API.
+- Feedback: Any placeholder-to-real-screen migration needs a shared Cypress
+  fixture/stub before the smoke suite is rerun.
+- Action next time: Add the screen-specific API stub alongside the page E2E,
+  then register it in the global smoke setup in the same change.

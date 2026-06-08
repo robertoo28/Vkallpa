@@ -155,6 +155,69 @@ export const syncHistoryResponse = {
   ],
 }
 
+export const anomaliesResponse = {
+  tenant_id: 'acme-energy',
+  summary: {
+    total: 2,
+    by_status: {
+      pending: 1,
+      in_review: 1,
+      resolved: 0,
+    },
+    by_severity: {
+      high: 1,
+      medium: 1,
+      low: 0,
+    },
+  },
+  items: [
+    {
+      id: 'anomaly-1',
+      tenant_id: 'acme-energy',
+      energy_data_id: 'energy-1',
+      ingestion_run_id: 'run-1',
+      timestamp: '2024-01-01T10:00:00.000Z',
+      detected_at: '2024-01-01T10:05:00.000Z',
+      site_id: 'building-a',
+      site_label: 'Campus A',
+      building_id: 'building-a',
+      building_label: 'Campus A',
+      severity: 'high',
+      status: 'pending',
+      score: 0.16,
+      energy_kwh: 155.2,
+      power_kw: 310.4,
+      model_type: 'isolation_forest',
+      model_version: 1,
+      resolution_comment: null,
+      resolved_at: null,
+      comments: [],
+    },
+    {
+      id: 'anomaly-2',
+      tenant_id: 'acme-energy',
+      energy_data_id: 'energy-2',
+      ingestion_run_id: 'run-1',
+      timestamp: '2024-01-01T11:00:00.000Z',
+      detected_at: '2024-01-01T11:05:00.000Z',
+      site_id: 'building-b',
+      site_label: 'Campus B',
+      building_id: 'building-b',
+      building_label: 'Campus B',
+      severity: 'medium',
+      status: 'in_review',
+      score: 0.08,
+      energy_kwh: 118.4,
+      power_kw: 236.8,
+      model_type: 'isolation_forest',
+      model_version: 1,
+      resolution_comment: null,
+      resolved_at: null,
+      comments: [],
+    },
+  ],
+}
+
 export const adminUser = {
   id: 'user-1',
   username: 'admin',
@@ -610,4 +673,8 @@ Cypress.Commands.add('stubAzureDataSource', () => {
     { method: 'GET', pathname: '/api/v1/data-sources/sync/history' },
     { items: [] },
   )
+})
+
+Cypress.Commands.add('stubAnomalies', (response = anomaliesResponse) => {
+  cy.intercept('GET', '/api/v1/anomalies*', response).as('anomalies')
 })

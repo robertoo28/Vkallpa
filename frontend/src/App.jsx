@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth/useAuth.js'
 import Layout from './components/Layout.jsx'
 import Accueil from './pages/Accueil.jsx'
+import Anomalies from './pages/Anomalies.jsx'
 import Batiments from './pages/Batiments.jsx'
 import CompaniesAdmin from './pages/CompaniesAdmin.jsx'
 import ComparaisonPeriode from './pages/ComparaisonPeriode.jsx'
@@ -171,7 +172,7 @@ const AppRoutes = () => {
           path="anomalies"
           element={
             <PrivateRoute moduleKey="anomalies">
-              <Stub title="Anomalies" />
+              <Anomalies />
             </PrivateRoute>
           }
         />
