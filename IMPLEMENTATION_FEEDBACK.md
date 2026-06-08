@@ -218,3 +218,22 @@ debugging notes.
 - Action next time: Add generated child rows with distinct measure types, and
   keep `/buildings` parent-only unless the consuming feature explicitly needs
   children.
+
+### 2026-06-08 - KAN-26 - Parallel worktree cwd hygiene
+- Context: After closing a previous branch, the new KAN-26 implementation used a
+  sibling worktree based on updated `main`.
+- Feedback: Patch tools can still target the original cwd when multiple
+  worktrees are open.
+- Action next time: Run `git status --short --branch` in the intended worktree
+  immediately before applying patches, then use explicit paths when moving
+  between branches.
+
+### 2026-06-08 - KAN-26 - Onboarding-triggered ML training
+- Context: The first implementation exposed tenant Isolation Forest training as
+  a manual endpoint, then the story clarified that a newly created Enedis tenant
+  should train from the seeded data immediately.
+- Feedback: Derived tenant artifacts that depend on onboarding seed data should
+  hook into the onboarding transaction when the data is available.
+- Action next time: Keep the manual endpoint for retraining, but trigger the
+  initial artifact build from tenant creation and return a non-blocking status
+  payload when downstream storage or data readiness fails.

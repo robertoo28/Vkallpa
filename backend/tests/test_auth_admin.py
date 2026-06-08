@@ -79,6 +79,19 @@ class EmptyReferencePopulation:
         return None
 
 
+class FakeModelStorage:
+    def __init__(self) -> None:
+        self.uploads: dict[str, bytes] = {}
+
+    def upload_bytes(self, blob_name: str, data: bytes) -> None:
+        self.uploads[blob_name] = data
+
+
+class FailingModelStorage:
+    def upload_bytes(self, blob_name: str, data: bytes) -> None:
+        raise RuntimeError("Model storage unavailable")
+
+
 @pytest.fixture
 def client():
     database = mongomock.MongoClient()["vkallpa_test"]
@@ -864,10 +877,15 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     client: TestClient,
     monkeypatch: Any,
 ) -> None:
+    fake_model_storage = FakeModelStorage()
     monkeypatch.setattr(
         enedis_onboarding,
         "load_reference_population",
         lambda: EmptyReferencePopulation(),
+    )
+    monkeypatch.setattr(
+        "backend.app.services.ml_training.get_model_storage",
+        lambda: fake_model_storage,
     )
 
     admin = login(client, "admin", "admin")
@@ -912,6 +930,14 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     assert second_tenant.status_code == 201, second_tenant.text
 
     first_payload = first_tenant.json()
+    assert first_payload["ml_training"]["status"] == "trained"
+    assert first_payload["ml_training"]["model_blob_path"] == (
+        "models/seeded-enedis-one/isolation_forest.joblib"
+    )
+    assert first_payload["ml_training"]["records_trained"] == 96
+    assert (
+        "models/seeded-enedis-one/isolation_forest.joblib" in fake_model_storage.uploads
+    )
     first_buildings = first_payload["allowed_building_ids"]
     assert len(first_buildings) == 2
     assert all(
@@ -956,6 +982,11 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
         get_energy_data_collection().count_documents({"tenant_id": "seeded-enedis-one"})
         == expected_records
     )
+    ml_audit_log = get_audit_logs_collection().find_one(
+        {"tenant_id": "seeded-enedis-one", "action": "ml.model_trained"}
+    )
+    assert ml_audit_log is not None
+    assert ml_audit_log["details"]["records_trained"] == 96
 
     company_admin = login(client, "seeded-one-admin@example.com", "secret1")
     company_headers = auth_headers(company_admin["access_token"])
@@ -970,6 +1001,67 @@ def test_tenant_creation_seeds_varied_enedis_mock_consumption(
     )
     assert date_range.status_code == 200, date_range.text
     assert date_range.json() == {"min_date": expected_date, "max_date": expected_date}
+
+
+def test_tenant_creation_does_not_fail_when_initial_ml_training_fails(
+    client: TestClient,
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(
+        enedis_onboarding,
+        "load_reference_population",
+        lambda: EmptyReferencePopulation(),
+    )
+    monkeypatch.setattr(
+        "backend.app.services.ml_training.get_model_storage",
+        lambda: FailingModelStorage(),
+    )
+
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+
+    response = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "ml-storage-fallback",
+            "name": "ML Storage Fallback",
+            "admin_username": "ml-storage-admin@example.com",
+            "admin_full_name": "ML Storage Admin",
+            "admin_password": "secret1",
+            "enedis_mock": {
+                "enabled": True,
+                "building_count": 1,
+                "initial_sync_days": 1,
+                "sync_frequency": "daily",
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    payload = response.json()
+    assert payload["tenant_id"] == "ml-storage-fallback"
+    assert payload["ml_training"] == {
+        "status": "skipped",
+        "reason": "Initial model training could not be completed",
+        "model_type": None,
+        "model_version": None,
+        "model_blob_path": None,
+        "records_trained": None,
+        "trained_at": None,
+    }
+    assert (
+        get_energy_data_collection().count_documents(
+            {"tenant_id": "ml-storage-fallback"}
+        )
+        > 0
+    )
+    assert (
+        get_audit_logs_collection().count_documents(
+            {"tenant_id": "ml-storage-fallback", "action": "ml.model_trained"}
+        )
+        == 0
+    )
 
 
 def test_analytics_kpis_use_tenant_config_and_period(

@@ -396,6 +396,7 @@ def _serialize_company(
     company_doc: dict,
     user_count: int = 0,
     initial_admin: dict | None = None,
+    ml_training: dict[str, Any] | None = None,
 ) -> dict:
     return {
         "id": serialize_mongo_id(company_doc["_id"]),
@@ -412,6 +413,7 @@ def _serialize_company(
         "created_at": _serialize_datetime(company_doc.get("created_at")),
         "updated_at": _serialize_datetime(company_doc.get("updated_at")),
         "initial_admin": initial_admin,
+        "ml_training": ml_training,
         "config": _serialize_tenant_config(company_doc.get("config")),
     }
 
@@ -883,6 +885,21 @@ def _delete_company_creation_artifacts(
     delete_enedis_onboarding_source(tenant_id)
 
 
+def _train_initial_ml_model(
+    actor: CurrentUserContext,
+    tenant_id: str,
+    enedis_summary: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if enedis_summary is None:
+        return None
+    if int(enedis_summary.get("initial_records_loaded", 0)) <= 0:
+        return {"status": "skipped", "reason": "No initial energy records loaded"}
+
+    from ..services.ml_training import train_initial_isolation_forest_model
+
+    return train_initial_isolation_forest_model(actor, tenant_id)
+
+
 def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> dict:
     if actor.role != ROLE_VKALLPA_ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -936,6 +953,7 @@ def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> 
     }
     enedis_options = _get_enabled_enedis_onboarding(payload)
     enedis_summary: dict[str, Any] | None = None
+    ml_training: dict[str, Any] | None = None
 
     try:
         if enedis_options is not None:
@@ -950,6 +968,7 @@ def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> 
                 authorization_status=enedis_options.authorization_status,
             )
             company = companies.find_one({"_id": result.inserted_id}) or company
+            ml_training = _train_initial_ml_model(actor, tenant_id, enedis_summary)
         initial_admin = _create_initial_company_admin(actor, company, payload, repo)
     except Exception:
         _delete_company_creation_artifacts(
@@ -982,7 +1001,12 @@ def create_company(actor: CurrentUserContext, payload, repo: DataRepository) -> 
             company_id,
             enedis_summary,
         )
-    return _serialize_company(company, user_count=1, initial_admin=initial_admin)
+    return _serialize_company(
+        company,
+        user_count=1,
+        initial_admin=initial_admin,
+        ml_training=ml_training,
+    )
 
 
 def update_company(

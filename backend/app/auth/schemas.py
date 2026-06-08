@@ -178,12 +178,23 @@ class InitialAdminItem(BaseModel):
     temporary_password: str | None = None
 
 
+class InitialMlTrainingItem(BaseModel):
+    status: Literal["trained", "skipped"]
+    reason: str | None = None
+    model_type: str | None = None
+    model_version: int | None = None
+    model_blob_path: str | None = None
+    records_trained: int | None = None
+    trained_at: str | None = None
+
+
 class CompanyItem(CompanyRef):
     user_count: int = 0
     created_by_user_id: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
     initial_admin: InitialAdminItem | None = None
+    ml_training: InitialMlTrainingItem | None = None
 
 
 class CompanyListResponse(BaseModel):
