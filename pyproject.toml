@@ -8,6 +8,7 @@ dependencies = [
     "azure-storage-blob",
     "cachetools",
     "fastapi",
+    "joblib>=1.5.3",
     "numpy",
     "openpyxl",
     "pandas",
@@ -16,6 +17,7 @@ dependencies = [
     "pymongo",
     "python-dotenv",
     "python-jose[cryptography]",
+    "scikit-learn>=1.9.0",
     "scipy",
     "uvicorn[standard]",
 ]

@@ -218,3 +218,12 @@ debugging notes.
 - Action next time: Add generated child rows with distinct measure types, and
   keep `/buildings` parent-only unless the consuming feature explicitly needs
   children.
+
+### 2026-06-08 - KAN-26 - Parallel worktree cwd hygiene
+- Context: After closing a previous branch, the new KAN-26 implementation used a
+  sibling worktree based on updated `main`.
+- Feedback: Patch tools can still target the original cwd when multiple
+  worktrees are open.
+- Action next time: Run `git status --short --branch` in the intended worktree
+  immediately before applying patches, then use explicit paths when moving
+  between branches.

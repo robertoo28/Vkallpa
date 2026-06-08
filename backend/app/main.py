@@ -20,6 +20,7 @@ from .routers.buildings import router as buildings_router
 from .routers.dashboard_multi import router as dashboard_multi_router
 from .routers.health import router as health_router
 from .routers.ia import router as ia_router
+from .routers.ml import router as ml_router
 from .routers.monitoring import router as monitoring_router
 from .routers.placeholders import router as placeholders_router
 from .routers.profils import router as profils_router
@@ -99,6 +100,7 @@ protected_router.include_router(profils_router, tags=["profils"])
 protected_router.include_router(puissance_router, tags=["puissance"])
 protected_router.include_router(traitement_router, tags=["traitement"])
 protected_router.include_router(ia_router, tags=["ia"])
+protected_router.include_router(ml_router, tags=["ml"])
 protected_router.include_router(admin_router)
 protected_router.include_router(tenants_router)
 protected_router.include_router(users_router)
