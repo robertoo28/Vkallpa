@@ -1,11 +1,26 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import Dict, List
+from typing import Any, Dict, List, Protocol
 
+from ..auth.service import DEFAULT_TENANT_CONFIG
 from .data_repository import AzureDataError, DataRepository
 from .pandas_helpers import as_any, numeric_sum
 from .parent_mapping import build_parent_mapping
+
+TenantConfig = dict[str, dict[str, Any]]
+
+
+class SummaryRepository(Protocol):
+    """Repository contract used by the Accueil summary."""
+
+    def list_blobs(self) -> list[str]:
+        """Return available file-like energy identifiers."""
+        ...
+
+    def load_excel(self, blob_name: str, sheet_name: str) -> object:
+        """Return energy rows for an identifier."""
+        ...
 
 
 def _normalize(text: str) -> str:
@@ -48,10 +63,43 @@ def _resolve_building_name(repo: object, blob_name: str) -> str:
     return _format_building_name(blob_name)
 
 
-def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
+def _list_summary_blobs(repo: SummaryRepository) -> list[str]:
+    summary_lister = getattr(repo, "list_summary_blobs", None)
+    if callable(summary_lister):
+        return list(summary_lister())
+    return list(repo.list_blobs())
+
+
+def _build_parent_mapping(repo: object) -> dict[str, str]:
+    parent_mapping = build_parent_mapping()
+    repo_mapping_getter = getattr(repo, "get_parent_mapping", None)
+    if callable(repo_mapping_getter):
+        parent_mapping.update(repo_mapping_getter())
+    return parent_mapping
+
+
+def _resolve_tariff_per_kwh(config: TenantConfig | dict[str, Any] | None) -> float:
+    default_tariff = float(DEFAULT_TENANT_CONFIG["energy"]["tariff_per_kwh"])
+    if not config:
+        return default_tariff
+
+    energy_config = config.get("energy")
+    if not isinstance(energy_config, dict):
+        return default_tariff
+
+    tariff = energy_config.get("tariff_per_kwh")
+    if tariff is None:
+        return default_tariff
+    return float(tariff)
+
+
+def build_accueil_summary(
+    repo: DataRepository,
+    config: TenantConfig | dict[str, Any] | None = None,
+) -> Dict[str, object]:
     """Build the energy summary shown on the Accueil page."""
     try:
-        blobs = repo.list_blobs()
+        blobs = _list_summary_blobs(repo)
     except AzureDataError:
         raise
 
@@ -81,7 +129,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
             "table": [],
         }
 
-    parent_mapping = build_parent_mapping()
+    parent_mapping = _build_parent_mapping(repo)
     parent_mapping_norm = {
         _normalize(k): _normalize(v) for k, v in parent_mapping.items()
     }
@@ -126,6 +174,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
             for _, parent_info in sorted_parents
         )
     )
+    tariff_per_kwh = _resolve_tariff_per_kwh(config)
 
     ranking: List[Dict[str, object]] = []
     table: List[Dict[str, object]] = []
@@ -168,7 +217,7 @@ def build_accueil_summary(repo: DataRepository) -> Dict[str, object]:
         "total_annual_kwh": total_annual,
         "monthly_avg_kwh": total_annual / 12.0,
         "daily_avg_kwh": total_annual / 365.0,
-        "estimated_cost_eur": total_annual * 0.28,
+        "estimated_cost_eur": total_annual * tariff_per_kwh,
         "ranking": ranking,
         "table": table,
     }

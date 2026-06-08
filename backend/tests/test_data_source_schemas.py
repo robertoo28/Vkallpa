@@ -70,9 +70,9 @@ def test_azure_source_requires_container_but_enedis_does_not() -> None:
 
     config = DataSourceConfigRequest(
         source_type="enedis_mock",
-        name=" Enedis mock SGE ",
+        name=" Enedis ",
         field_mapping=make_mapping(),
     )
 
-    assert config.name == "Enedis mock SGE"
+    assert config.name == "Enedis"
     assert config.container_name is None

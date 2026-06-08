@@ -325,7 +325,7 @@ def create_enedis_onboarding_source(
             "$set": {
                 "tenant_id": tenant_id,
                 "source_type": ENEDIS_SOURCE_TYPE,
-                "name": "Enedis mock SGE",
+                "name": "Enedis",
                 "container_name": None,
                 "blob_prefix": None,
                 "default_sheet_name": None,

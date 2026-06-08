@@ -200,3 +200,21 @@ debugging notes.
 - Action next time: Keep Excel population tests self-contained with temporary
   `.xlsx` files, and make the production loader fall back gracefully when local
   reference workbooks are absent.
+
+### 2026-05-29 - Data source config - Read-only response fields
+- Context: Saving an Enedis data source from the UI returned `422` because the
+  form posted the full API response, including read-only fields such as `id`,
+  `last_sync_at`, and `created_at`.
+- Feedback: Strict request schemas reject persisted response metadata.
+- Action next time: Build PUT/PATCH payloads from explicit editable fields, and
+  cover response-to-request form flows with a regression test.
+
+### 2026-05-29 - Enedis mock - Generated child counters
+- Context: Accueil needed Enedis mock data to look like Blob-imported data with
+  building parents and zone/counter children, without double-counting analytics.
+- Feedback: Hierarchical sources should keep permission and dashboard filters on
+  stable parent building IDs, then expose child counters through summary-specific
+  listing and parent mapping contracts.
+- Action next time: Add generated child rows with distinct measure types, and
+  keep `/buildings` parent-only unless the consuming feature explicitly needs
+  children.
