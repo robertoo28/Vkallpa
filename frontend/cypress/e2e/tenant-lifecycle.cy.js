@@ -117,6 +117,12 @@ describe('tenant lifecycle flows', () => {
             username: 'admin@enedis.test',
             temporary_password: 'tmp-enedis-123',
           },
+          ml_training: {
+            status: 'trained',
+            model_type: 'isolation_forest',
+            model_blob_path: 'models/enedis-lab/isolation_forest.joblib',
+            records_trained: 8640,
+          },
         },
       })
     }).as('createEnedisTenant')
@@ -137,6 +143,12 @@ describe('tenant lifecycle flows', () => {
     cy.contains('button', 'Creer').click()
 
     cy.wait('@createEnedisTenant')
+      .its('response.body.ml_training')
+      .should('deep.include', {
+        status: 'trained',
+        model_type: 'isolation_forest',
+        model_blob_path: 'models/enedis-lab/isolation_forest.joblib',
+      })
     cy.contains('Tenant enregistre. Admin initial: admin@enedis.test.').should(
       'be.visible',
     )

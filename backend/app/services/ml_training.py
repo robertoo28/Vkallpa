@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -104,6 +105,35 @@ def train_isolation_forest_model(
     }
     _record_training_audit(actor, tenant_id, result)
     return result
+
+
+def get_model_storage() -> ModelStorage:
+    """Return the default storage adapter used for serialized ML models."""
+    return AzureModelStorage()
+
+
+def train_initial_isolation_forest_model(
+    actor: CurrentUserContext,
+    tenant_id: str,
+    storage: ModelStorage | None = None,
+) -> dict[str, Any]:
+    """Train the initial tenant model without blocking tenant creation."""
+    try:
+        result = train_isolation_forest_model(
+            actor,
+            tenant_id,
+            storage or get_model_storage(),
+        )
+    except HTTPException as exc:
+        return {"status": "skipped", "reason": str(exc.detail)}
+    except Exception:
+        logging.exception("Initial ML training failed for tenant %s", tenant_id)
+        return {
+            "status": "skipped",
+            "reason": "Initial model training could not be completed",
+        }
+
+    return {"status": "trained", **result}
 
 
 def _fit_model(features: pd.DataFrame) -> Pipeline:

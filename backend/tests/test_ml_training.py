@@ -20,8 +20,8 @@ from backend.app.core.mongo import (
 )
 from backend.app.core.settings import settings
 from backend.app.main import app
-from backend.app.routers.ml import get_model_storage
 from backend.app.services.enedis_mock import LOAD_CURVE_MEASURE
+from backend.app.services.ml_training import get_model_storage
 
 
 class FakeRepo:

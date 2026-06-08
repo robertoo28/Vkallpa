@@ -7,8 +7,8 @@ from ..auth.dependencies import require_roles
 from ..auth.service import CurrentUserContext
 from ..core.constants import ROLE_COMPANY_ADMIN, ROLE_VKALLPA_ADMIN
 from ..services.ml_training import (
-    AzureModelStorage,
     ModelStorage,
+    get_model_storage,
     train_isolation_forest_model,
 )
 
@@ -29,11 +29,6 @@ class TrainModelResponse(BaseModel):
     start_timestamp: str
     end_timestamp: str
     trained_at: str
-
-
-def get_model_storage() -> ModelStorage:
-    """Return the storage adapter used for serialized ML models."""
-    return AzureModelStorage()
 
 
 @router.post("/ml/train/{tenant_id}", response_model=TrainModelResponse)
