@@ -12,6 +12,7 @@ export const businessModuleKeys = [
   'autoconsommation',
   'changepoints',
   'anomalies',
+  'reports',
   'prediction',
   'nilm',
   'admin-users',
@@ -214,6 +215,52 @@ export const anomaliesResponse = {
       resolution_comment: null,
       resolved_at: null,
       comments: [],
+    },
+  ],
+}
+
+export const generatedReportResponse = {
+  id: 'report-2',
+  tenant_id: 'acme-energy',
+  tenant_name: 'Acme Energy',
+  report_type: 'executive',
+  format: 'pdf',
+  metrics: ['consumption', 'cost', 'carbon', 'anomalies'],
+  period: {
+    start_date: '2024-01-01',
+    end_date: '2024-01-31',
+  },
+  filename: 'vkallpa-acme-energy-executive.pdf',
+  content_type: 'application/pdf',
+  file_size: 24576,
+  download_url: '/api/v1/reports/report-2/download',
+  storage_url: 'https://storage.test/reports/report-2.pdf',
+  status: 'generated',
+  created_at: '2024-01-05T10:00:00.000Z',
+}
+
+export const reportsResponse = {
+  tenant_id: 'acme-energy',
+  items: [
+    {
+      id: 'report-1',
+      tenant_id: 'acme-energy',
+      tenant_name: 'Acme Energy',
+      report_type: 'detailed',
+      format: 'excel',
+      metrics: ['consumption', 'cost', 'carbon'],
+      period: {
+        start_date: '2023-12-01',
+        end_date: '2023-12-31',
+      },
+      filename: 'vkallpa-acme-energy-detailed.xlsx',
+      content_type:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      file_size: 32768,
+      download_url: '/api/v1/reports/report-1/download',
+      storage_url: 'https://storage.test/reports/report-1.xlsx',
+      status: 'generated',
+      created_at: '2024-01-03T08:00:00.000Z',
     },
   ],
 }
@@ -677,4 +724,8 @@ Cypress.Commands.add('stubAzureDataSource', () => {
 
 Cypress.Commands.add('stubAnomalies', (response = anomaliesResponse) => {
   cy.intercept('GET', '/api/v1/anomalies*', response).as('anomalies')
+})
+
+Cypress.Commands.add('stubReports', (response = reportsResponse) => {
+  cy.intercept('GET', '/api/v1/reports*', response).as('reports')
 })

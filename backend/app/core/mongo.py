@@ -82,6 +82,11 @@ def get_anomalies_collection() -> Collection:
     return get_database()["anomalies"]
 
 
+def get_reports_collection() -> Collection:
+    """Return the generated reports collection."""
+    return get_database()["reports"]
+
+
 def initialize_database() -> None:
     global _initialized
     if _initialized:
@@ -99,6 +104,7 @@ def initialize_database() -> None:
     energy_data = db["energy_data"]
     ingestion_runs = db["ingestion_runs"]
     anomalies = db["anomalies"]
+    reports = db["reports"]
 
     users.create_index(
         [("username", ASCENDING)],
@@ -209,6 +215,14 @@ def initialize_database() -> None:
             ("timestamp", ASCENDING),
         ],
         name="anomalies_tenant_status_severity_timestamp_idx",
+    )
+    reports.create_index(
+        [("tenant_id", ASCENDING), ("created_at", ASCENDING)],
+        name="reports_tenant_created_at_idx",
+    )
+    reports.create_index(
+        [("tenant_id", ASCENDING), ("report_type", ASCENDING), ("format", ASCENDING)],
+        name="reports_tenant_type_format_idx",
     )
 
     if users.count_documents({"deleted_at": None}) == 0:

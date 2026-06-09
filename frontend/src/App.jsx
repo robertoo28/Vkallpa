@@ -15,6 +15,7 @@ import Monitoring from './pages/Monitoring.jsx'
 import Nilm from './pages/Nilm.jsx'
 import Profils from './pages/Profils.jsx'
 import Puissance from './pages/Puissance.jsx'
+import Reports from './pages/Reports.jsx'
 import Stub from './pages/Stub.jsx'
 import TenantConfigAdmin from './pages/TenantConfigAdmin.jsx'
 import UsersAdmin from './pages/UsersAdmin.jsx'
@@ -173,6 +174,14 @@ const AppRoutes = () => {
           element={
             <PrivateRoute moduleKey="anomalies">
               <Anomalies />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <PrivateRoute moduleKey="reports">
+              <Reports />
             </PrivateRoute>
           }
         />

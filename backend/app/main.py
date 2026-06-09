@@ -26,6 +26,7 @@ from .routers.monitoring import router as monitoring_router
 from .routers.placeholders import router as placeholders_router
 from .routers.profils import router as profils_router
 from .routers.puissance import router as puissance_router
+from .routers.reports import router as reports_router
 from .routers.traitement import router as traitement_router
 from .services.data_repository import AzureDataError, BuildingAccessError
 
@@ -103,6 +104,7 @@ protected_router.include_router(puissance_router, tags=["puissance"])
 protected_router.include_router(traitement_router, tags=["traitement"])
 protected_router.include_router(ia_router, tags=["ia"])
 protected_router.include_router(ml_router, tags=["ml"])
+protected_router.include_router(reports_router, tags=["reports"])
 protected_router.include_router(admin_router)
 protected_router.include_router(tenants_router)
 protected_router.include_router(users_router)

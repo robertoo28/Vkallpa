@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1'
+export const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1'
 const TOKEN_KEY = 'vk_access_token'
 const LEGACY_TOKEN_KEY = 'vk_token'
 const REFRESH_TOKEN_KEY = 'vk_refresh_token'
