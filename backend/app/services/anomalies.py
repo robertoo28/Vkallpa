@@ -434,6 +434,13 @@ def _persist_anomaly_results(
             },
             upsert=True,
         )
+        saved = anomalies.find_one(
+            {"tenant_id": tenant_id, "energy_data_id": energy_data_id}
+        )
+        if saved is not None:
+            from .alerts import evaluate_anomaly_alerts_non_blocking
+
+            evaluate_anomaly_alerts_non_blocking(tenant_id, saved)
 
     return detected
 

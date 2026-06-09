@@ -12,6 +12,7 @@ export const businessModuleKeys = [
   'autoconsommation',
   'changepoints',
   'anomalies',
+  'alerts',
   'reports',
   'prediction',
   'nilm',
@@ -263,6 +264,56 @@ export const reportsResponse = {
       created_at: '2024-01-03T08:00:00.000Z',
     },
   ],
+}
+
+export const alertRulesResponse = {
+  tenant_id: 'acme-energy',
+  items: [
+    {
+      id: 'alert-rule-1',
+      tenant_id: 'acme-energy',
+      name: 'Pico consumo campus',
+      condition_type: 'consumption_threshold',
+      threshold: 120,
+      severity: null,
+      channels: ['in_app', 'email'],
+      recipients: ['ops@acme.test'],
+      active: true,
+      trigger_count: 2,
+      last_triggered_at: '2024-01-05T10:00:00.000Z',
+      created_at: '2024-01-01T10:00:00.000Z',
+      updated_at: '2024-01-05T10:00:00.000Z',
+    },
+  ],
+}
+
+export const notificationSummaryResponse = {
+  unread_count: 1,
+  total_count: 1,
+}
+
+export const notificationsResponse = {
+  items: [
+    {
+      id: 'notification-1',
+      tenant_id: 'acme-energy',
+      alert_rule_id: 'alert-rule-1',
+      alert_rule_name: 'Pico consumo campus',
+      condition_type: 'consumption_threshold',
+      recipient: 'admin',
+      title: 'Alerta V-Kallpa: Pico consumo campus',
+      body: 'Consumo sobre umbral en Campus A: valor detectado 155.20.',
+      event_key: 'energy:acme-energy:consumption_threshold:building-a:2024-01-05',
+      event_timestamp: '2024-01-05T10:00:00.000Z',
+      event_value: 155.2,
+      event_severity: null,
+      site_id: 'building-a',
+      site_label: 'Campus A',
+      read_at: null,
+      created_at: '2024-01-05T10:01:00.000Z',
+    },
+  ],
+  summary: notificationSummaryResponse,
 }
 
 export const adminUser = {
@@ -663,6 +714,11 @@ Cypress.Commands.add('stubAdminCatalog', (options = {}) => {
     'buildingRange',
   )
   cy.intercept('GET', '/api/v1/users', users).as('users')
+  cy.intercept(
+    'GET',
+    '/api/v1/notifications/summary*',
+    notificationSummaryResponse,
+  ).as('notificationSummary')
 })
 
 Cypress.Commands.add('stubAnalyticsScreens', () => {
@@ -728,4 +784,17 @@ Cypress.Commands.add('stubAnomalies', (response = anomaliesResponse) => {
 
 Cypress.Commands.add('stubReports', (response = reportsResponse) => {
   cy.intercept('GET', '/api/v1/reports*', response).as('reports')
+})
+
+Cypress.Commands.add('stubAlerts', (response = alertRulesResponse) => {
+  cy.intercept('GET', '/api/v1/alerts*', response).as('alerts')
+  cy.intercept(
+    'GET',
+    '/api/v1/notifications/summary*',
+    notificationSummaryResponse,
+  ).as('notificationSummary')
+  cy.intercept(
+    { method: 'GET', pathname: '/api/v1/notifications' },
+    notificationsResponse,
+  ).as('notifications')
 })

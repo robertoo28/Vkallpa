@@ -1,15 +1,44 @@
+import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 
+import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
-import { getRoleLabel } from '../navigation.js'
+import { getRoleLabel, hasModuleAccess } from '../navigation.js'
 import Sidebar from './Sidebar.jsx'
 
 const Layout = () => {
   const { user } = useAuth()
+  const [notificationCount, setNotificationCount] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadNotificationSummary = async () => {
+      if (!user || !hasModuleAccess(user, 'alerts')) {
+        await Promise.resolve()
+        if (!cancelled) setNotificationCount(0)
+        return
+      }
+
+      try {
+        const response = await apiFetch('/notifications/summary')
+        if (!cancelled) setNotificationCount(response.unread_count || 0)
+      } catch {
+        if (!cancelled) setNotificationCount(0)
+      }
+    }
+
+    loadNotificationSummary()
+    const intervalId = window.setInterval(loadNotificationSummary, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+    }
+  }, [user])
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar notificationCount={notificationCount} />
       <main className="app-main">
         <div className="app-header">
           <div>

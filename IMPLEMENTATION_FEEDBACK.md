@@ -245,3 +245,19 @@ debugging notes.
   fixture/stub before the smoke suite is rerun.
 - Action next time: Add the screen-specific API stub alongside the page E2E,
   then register it in the global smoke setup in the same change.
+
+### 2026-06-09 - KAN-29 - Scrollable grids in panels
+- Context: The alerts rule table had an internal horizontal scroller, but the
+  parent grid panel still expanded the whole page on desktop.
+- Feedback: CSS grid children with wide tables need `min-width: 0` on the main
+  content, page, and panel containers so overflow stays local.
+- Action next time: For new table-heavy React screens, check page-level
+  `scrollWidth` in desktop and mobile visual QA, not just table styling.
+
+### 2026-06-09 - KAN-29 - Protected route manual QA fallback
+- Context: Docker Desktop was unavailable while manually checking a protected
+  frontend route that needed `/auth/me`, tenant, alert, and notification APIs.
+- Feedback: Cypress covers the route, but manual Browser QA can still exercise
+  the live UI by running a temporary local mock API with realistic responses.
+- Action next time: When Mongo/Docker is unavailable, use a short-lived mock API
+  for protected frontend visual checks and stop the mock server after QA.
