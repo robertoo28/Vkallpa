@@ -917,6 +917,105 @@ button:disabled {
   color: var(--muted);
 }
 
+.reports-command-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.reports-generator-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) auto;
+  gap: 16px;
+  align-items: end;
+}
+
+.reports-generator-grid label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.reports-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.report-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.report-snapshot-grid div {
+  display: grid;
+  gap: 6px;
+  min-height: 82px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.report-snapshot-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-snapshot-grid strong {
+  color: var(--teal);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.report-history-table {
+  display: grid;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.report-history-row {
+  display: grid;
+  grid-template-columns:
+    minmax(220px, 1.5fr)
+    minmax(120px, 0.8fr)
+    minmax(170px, 1fr)
+    minmax(150px, 0.9fr)
+    90px
+    110px;
+  gap: 10px;
+  align-items: center;
+  min-width: 920px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  font-size: 13px;
+}
+
+.report-history-row > * {
+  min-width: 0;
+}
+
+.report-history-row span,
+.report-history-row strong {
+  overflow-wrap: anywhere;
+}
+
+.report-history-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.report-history-empty {
+  min-width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f7fafb;
+  color: var(--muted);
+}
+
 .data-source-layout {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) minmax(320px, 0.8fr);
@@ -1252,6 +1351,10 @@ button:disabled {
   }
 
   .anomaly-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .reports-generator-grid {
     grid-template-columns: 1fr;
   }
 
