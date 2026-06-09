@@ -77,6 +77,11 @@ def get_ingestion_runs_collection() -> Collection:
     return get_database()["ingestion_runs"]
 
 
+def get_anomalies_collection() -> Collection:
+    """Return the detected anomalies collection."""
+    return get_database()["anomalies"]
+
+
 def initialize_database() -> None:
     global _initialized
     if _initialized:
@@ -93,6 +98,7 @@ def initialize_database() -> None:
     enedis_usage_points = db["enedis_usage_points"]
     energy_data = db["energy_data"]
     ingestion_runs = db["ingestion_runs"]
+    anomalies = db["anomalies"]
 
     users.create_index(
         [("username", ASCENDING)],
@@ -189,6 +195,20 @@ def initialize_database() -> None:
     ingestion_runs.create_index(
         [("tenant_id", ASCENDING), ("created_at", ASCENDING)],
         name="ingestion_runs_tenant_created_at_idx",
+    )
+    anomalies.create_index(
+        [("tenant_id", ASCENDING), ("energy_data_id", ASCENDING)],
+        unique=True,
+        name="anomalies_tenant_energy_data_unique",
+    )
+    anomalies.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("status", ASCENDING),
+            ("severity", ASCENDING),
+            ("timestamp", ASCENDING),
+        ],
+        name="anomalies_tenant_status_severity_timestamp_idx",
     )
 
     if users.count_documents({"deleted_at": None}) == 0:

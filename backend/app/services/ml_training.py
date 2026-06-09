@@ -48,6 +48,10 @@ class ModelStorage(Protocol):
         """Persist bytes at the requested model path."""
         ...
 
+    def download_bytes(self, blob_name: str) -> bytes:
+        """Read bytes from the requested model path."""
+        ...
+
 
 class AzureModelStorage:
     """Persist trained models in Azure Blob Storage."""
@@ -61,6 +65,12 @@ class AzureModelStorage:
         blob_client = container.get_blob_client(blob_name)
         blob_client.upload_blob(data, overwrite=True)
 
+    def download_bytes(self, blob_name: str) -> bytes:
+        """Download a serialized model blob."""
+        container = self._client.get_container_client()
+        blob_client = container.get_blob_client(blob_name)
+        return blob_client.download_blob().readall()
+
 
 @dataclass(frozen=True)
 class TrainingDataset:
@@ -72,6 +82,14 @@ class TrainingDataset:
     site_count: int
     start_timestamp: datetime
     end_timestamp: datetime
+
+
+@dataclass(frozen=True)
+class FeatureDataset:
+    """Feature matrix aligned with the original valid energy records."""
+
+    features: pd.DataFrame
+    records: list[dict[str, Any]]
 
 
 def train_isolation_forest_model(
@@ -110,6 +128,42 @@ def train_isolation_forest_model(
 def get_model_storage() -> ModelStorage:
     """Return the default storage adapter used for serialized ML models."""
     return AzureModelStorage()
+
+
+def build_training_record_query(tenant_id: str) -> dict[str, Any]:
+    """Return the normalized consumption records query used by ML jobs."""
+    return _training_query(tenant_id)
+
+
+def build_feature_dataset(records: list[dict[str, Any]]) -> FeatureDataset:
+    """Build the Isolation Forest feature matrix from energy records."""
+    if not records:
+        return FeatureDataset(
+            features=pd.DataFrame(columns=FEATURE_COLUMNS),
+            records=[],
+        )
+
+    frame = pd.DataFrame.from_records(records)
+    timestamps = pd.Series(
+        pd.to_datetime(frame["timestamp"], errors="coerce", utc=True)
+    )
+    energy_values = pd.Series(pd.to_numeric(frame["energy_kwh"], errors="coerce"))
+    power_values = _power_series(frame, energy_values)
+    valid_rows = timestamps.notna() & energy_values.notna()
+    frame = frame.loc[valid_rows].copy()
+    timestamps = timestamps.loc[valid_rows]
+    energy_values = energy_values.loc[valid_rows]
+    power_values = power_values.loc[valid_rows]
+
+    if frame.empty:
+        return FeatureDataset(
+            features=pd.DataFrame(columns=FEATURE_COLUMNS),
+            records=[],
+        )
+
+    valid_records = [records[int(index)] for index in frame.index]
+    features = _build_feature_matrix(frame, timestamps, energy_values, power_values)
+    return FeatureDataset(features=features, records=valid_records)
 
 
 def train_initial_isolation_forest_model(

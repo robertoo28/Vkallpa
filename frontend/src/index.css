@@ -484,6 +484,12 @@ input[type='checkbox'] {
   height: 44px;
 }
 
+.btn-primary.small {
+  height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
 .btn-secondary,
 .btn-danger {
   border: 1px solid #d8e1e3;
@@ -814,6 +820,101 @@ button:disabled {
 .status-pill.warning {
   background: rgba(225, 130, 34, 0.14);
   color: #a65c13;
+}
+
+.status-pill.info {
+  background: rgba(31, 119, 180, 0.14);
+  color: #1f5f8f;
+}
+
+.anomaly-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.anomaly-summary-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.anomaly-summary-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.anomaly-summary-card strong {
+  color: var(--teal);
+  font-size: 24px;
+}
+
+.anomaly-filters {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) auto;
+}
+
+.anomaly-table {
+  display: grid;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.anomaly-table-row {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 0.9fr)
+    minmax(130px, 1fr)
+    92px
+    108px
+    minmax(98px, 0.8fr)
+    72px
+    minmax(170px, 1fr)
+    minmax(170px, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 1030px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+  font-size: 13px;
+}
+
+.anomaly-table-row > * {
+  min-width: 0;
+}
+
+.anomaly-table-row span,
+.anomaly-table-row strong {
+  overflow-wrap: anywhere;
+}
+
+.anomaly-table-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.anomaly-row-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.anomaly-row input,
+.anomaly-row select {
+  min-height: 40px;
+}
+
+.anomaly-empty {
+  min-width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f7fafb;
+  color: var(--muted);
 }
 
 .data-source-layout {
@@ -1147,6 +1248,10 @@ button:disabled {
   }
 
   .sync-history-row {
+    grid-template-columns: 1fr;
+  }
+
+  .anomaly-filters {
     grid-template-columns: 1fr;
   }
 

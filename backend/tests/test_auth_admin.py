@@ -23,7 +23,7 @@ from backend.app.core.mongo import (
 from backend.app.core.settings import settings
 from backend.app.data_sources.scheduler import run_due_scheduled_syncs
 from backend.app.main import app
-from backend.app.services import enedis_onboarding
+from backend.app.services import enedis_mock, enedis_onboarding
 
 
 class FakeRepo:
@@ -86,9 +86,15 @@ class FakeModelStorage:
     def upload_bytes(self, blob_name: str, data: bytes) -> None:
         self.uploads[blob_name] = data
 
+    def download_bytes(self, blob_name: str) -> bytes:
+        return self.uploads[blob_name]
+
 
 class FailingModelStorage:
     def upload_bytes(self, blob_name: str, data: bytes) -> None:
+        raise RuntimeError("Model storage unavailable")
+
+    def download_bytes(self, blob_name: str) -> bytes:
         raise RuntimeError("Model storage unavailable")
 
 
@@ -709,7 +715,24 @@ def test_data_source_files_and_preview_validation(client: TestClient) -> None:
     ]
 
 
-def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
+def test_enedis_source_syncs_mock_data_to_mongo(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scoring_calls: list[tuple[str, str]] = []
+
+    def fake_score_completed_sync(tenant_id: str, run_id: Any) -> dict[str, Any]:
+        scoring_calls.append((tenant_id, str(run_id)))
+        return {
+            "status": "completed",
+            "tenant_id": tenant_id,
+            "ingestion_run_id": str(run_id),
+            "scored_records": 48,
+            "anomalies_detected": 1,
+        }
+
+    monkeypatch.setattr(enedis_mock, "_score_completed_sync", fake_score_completed_sync)
+
     admin = login(client, "admin", "admin")
     admin_headers = auth_headers(admin["access_token"])
 
@@ -748,6 +771,14 @@ def test_enedis_source_syncs_mock_data_to_mongo(client: TestClient) -> None:
     assert sync.status_code == 200, sync.text
     sync_payload = sync.json()
     assert sync_payload["records_loaded"] > 0
+    assert scoring_calls[0][0] == "enedis-tenant"
+    assert sync_payload["anomaly_scoring"] == {
+        "status": "completed",
+        "tenant_id": "enedis-tenant",
+        "ingestion_run_id": scoring_calls[0][1],
+        "scored_records": 48,
+        "anomalies_detected": 1,
+    }
 
     energy_count = get_energy_data_collection().count_documents(
         {"tenant_id": "enedis-tenant", "building_id": "enedis-campus-a"}

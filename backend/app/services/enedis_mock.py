@@ -956,6 +956,12 @@ def _record_failed_sync_run(
     _update_source_schedule(tenant_id, frequency, now)
 
 
+def _score_completed_sync(tenant_id: str, run_id: ObjectId) -> dict[str, Any]:
+    from .anomalies import score_sync_anomalies_non_blocking
+
+    return score_sync_anomalies_non_blocking(tenant_id, serialize_mongo_id(run_id))
+
+
 def sync_enedis_mock_for_tenant(
     tenant_id: str,
     start_date: str | None,
@@ -1041,6 +1047,7 @@ def sync_enedis_mock_for_tenant(
         completed_at,
         last_sync_at=completed_at,
     )
+    anomaly_scoring = _score_completed_sync(tenant_id, run_id)
 
     return {
         "ingestion_run_id": serialize_mongo_id(run_id),
@@ -1050,6 +1057,7 @@ def sync_enedis_mock_for_tenant(
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
         "next_sync_at": _serialize_datetime(next_sync_at),
+        "anomaly_scoring": anomaly_scoring,
     }
 
 
