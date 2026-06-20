@@ -82,6 +82,16 @@ def get_anomalies_collection() -> Collection:
     return get_database()["anomalies"]
 
 
+def get_alert_rules_collection() -> Collection:
+    """Return the tenant alert rule collection."""
+    return get_database()["alert_rules"]
+
+
+def get_notifications_collection() -> Collection:
+    """Return the in-app notifications collection."""
+    return get_database()["notifications"]
+
+
 def get_reports_collection() -> Collection:
     """Return the generated reports collection."""
     return get_database()["reports"]
@@ -104,6 +114,8 @@ def initialize_database() -> None:
     energy_data = db["energy_data"]
     ingestion_runs = db["ingestion_runs"]
     anomalies = db["anomalies"]
+    alert_rules = db["alert_rules"]
+    notifications = db["notifications"]
     reports = db["reports"]
 
     users.create_index(
@@ -215,6 +227,36 @@ def initialize_database() -> None:
             ("timestamp", ASCENDING),
         ],
         name="anomalies_tenant_status_severity_timestamp_idx",
+    )
+    alert_rules.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("condition_type", ASCENDING),
+            ("active", ASCENDING),
+        ],
+        name="alert_rules_tenant_condition_active_idx",
+    )
+    alert_rules.create_index(
+        [("tenant_id", ASCENDING), ("created_at", ASCENDING)],
+        name="alert_rules_tenant_created_at_idx",
+    )
+    notifications.create_index(
+        [("tenant_id", ASCENDING), ("recipient", ASCENDING), ("read_at", ASCENDING)],
+        name="notifications_tenant_recipient_read_idx",
+    )
+    notifications.create_index(
+        [("recipient", ASCENDING), ("created_at", ASCENDING)],
+        name="notifications_recipient_created_at_idx",
+    )
+    notifications.create_index(
+        [
+            ("tenant_id", ASCENDING),
+            ("alert_rule_id", ASCENDING),
+            ("recipient", ASCENDING),
+            ("event_key", ASCENDING),
+        ],
+        unique=True,
+        name="notifications_alert_event_recipient_unique",
     )
     reports.create_index(
         [("tenant_id", ASCENDING), ("created_at", ASCENDING)],

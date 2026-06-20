@@ -4,7 +4,7 @@ import { useAuth } from '../auth/useAuth.js'
 import logo from '../assets/V-Kallpa.png'
 import { getAccessibleMenu, getRoleLabel } from '../navigation.js'
 
-const Sidebar = () => {
+const Sidebar = ({ notificationCount = 0 }) => {
   const { logout, user } = useAuth()
   const menu = getAccessibleMenu(user)
 
@@ -40,7 +40,12 @@ const Sidebar = () => {
                     isActive ? 'sidebar-link active' : 'sidebar-link'
                   }
                 >
-                  {item.label}
+                  <span className="sidebar-link-content">
+                    <span>{item.label}</span>
+                    {item.moduleKey === 'alerts' && notificationCount > 0 && (
+                      <span className="sidebar-badge">{notificationCount}</span>
+                    )}
+                  </span>
                 </NavLink>
               ))}
             </div>

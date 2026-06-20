@@ -27,6 +27,7 @@ BUSINESS_MODULES = [
     {"key": "autoconsommation", "label": "Autoconsommation"},
     {"key": "changepoints", "label": "Changepoints"},
     {"key": "anomalies", "label": "Anomalies"},
+    {"key": "alerts", "label": "Alertes"},
     {"key": "reports", "label": "Reportes"},
     {"key": "prediction", "label": "Prediction"},
     {"key": "nilm", "label": "NILM"},

@@ -6,6 +6,7 @@ describe('implemented application screens', () => {
     cy.stubAzureDataSource()
     cy.stubAnomalies()
     cy.stubReports()
+    cy.stubAlerts()
   })
 
   it('opens every available screen from the current application routes', () => {
@@ -59,6 +60,7 @@ describe('implemented application screens', () => {
     open('/autoconsommation', 'Autoconsommation')
     open('/changepoints', 'Changepoints')
     open('/anomalies', 'Anomalies')
+    open('/alerts', 'Reglas de alerta')
     open('/reports', 'Generador de reportes')
     open('/prediction', 'Prediction')
 

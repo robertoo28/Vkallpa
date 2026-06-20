@@ -738,7 +738,16 @@ def _upsert_energy_doc(doc: dict[str, Any]) -> bool:
         {"$set": doc, "$setOnInsert": {"created_at": doc["updated_at"]}},
         upsert=True,
     )
-    return result.upserted_id is not None
+    if result.upserted_id is None:
+        return False
+
+    from .alerts import evaluate_energy_record_alerts_non_blocking
+
+    evaluate_energy_record_alerts_non_blocking(
+        str(doc["tenant_id"]),
+        {**doc, "_id": result.upserted_id},
+    )
+    return True
 
 
 def _write_usage_point_energy(

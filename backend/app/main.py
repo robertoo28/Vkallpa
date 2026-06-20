@@ -15,6 +15,7 @@ from .core.settings import settings
 from .data_sources.routes import router as data_sources_router
 from .data_sources.scheduler import start_sync_scheduler, stop_sync_scheduler
 from .routers.accueil import router as accueil_router
+from .routers.alerts import router as alerts_router
 from .routers.analytics import router as analytics_router
 from .routers.anomalies import router as anomalies_router
 from .routers.buildings import router as buildings_router
@@ -23,6 +24,7 @@ from .routers.health import router as health_router
 from .routers.ia import router as ia_router
 from .routers.ml import router as ml_router
 from .routers.monitoring import router as monitoring_router
+from .routers.notifications import router as notifications_router
 from .routers.placeholders import router as placeholders_router
 from .routers.profils import router as profils_router
 from .routers.puissance import router as puissance_router
@@ -95,6 +97,7 @@ public_router.include_router(health_router, tags=["health"])
 protected_router = APIRouter(prefix="/api/v1", dependencies=[Depends(get_current_user)])
 protected_router.include_router(buildings_router, tags=["buildings"])
 protected_router.include_router(accueil_router, tags=["accueil"])
+protected_router.include_router(alerts_router, tags=["alerts"])
 protected_router.include_router(anomalies_router, tags=["anomalies"])
 protected_router.include_router(analytics_router, tags=["analytics"])
 protected_router.include_router(dashboard_multi_router, tags=["dashboard-multi"])
@@ -105,6 +108,7 @@ protected_router.include_router(traitement_router, tags=["traitement"])
 protected_router.include_router(ia_router, tags=["ia"])
 protected_router.include_router(ml_router, tags=["ml"])
 protected_router.include_router(reports_router, tags=["reports"])
+protected_router.include_router(notifications_router, tags=["notifications"])
 protected_router.include_router(admin_router)
 protected_router.include_router(tenants_router)
 protected_router.include_router(users_router)
