@@ -18,6 +18,11 @@ SMTP_ENABLED=false
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_FROM_EMAIL=no-reply@vkallpa.local
+OAUTH_REDIRECT_URI=http://127.0.0.1:5173/login/oauth/callback/google
+OAUTH_GOOGLE_CLIENT_ID=
+OAUTH_GOOGLE_CLIENT_SECRET=
+OAUTH_MICROSOFT_CLIENT_ID=
+OAUTH_MICROSOFT_CLIENT_SECRET=
 ```
 
 2) Instalar dependencias:
@@ -46,6 +51,9 @@ activa `SMTP_ENABLED=true` en `backend/.env`.
 
 ## Endpoints clave
 - `POST /api/v1/auth/login`
+- `GET /api/v1/auth/oauth/providers`
+- `POST /api/v1/auth/oauth/{provider}/start`
+- `POST /api/v1/auth/oauth/{provider}/callback`
 - `GET /api/v1/health`
 - `GET /api/v1/buildings`
 - `GET /api/v1/buildings/{id}/range`
@@ -70,6 +78,13 @@ curl -X POST http://127.0.0.1:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin"}'
 ```
+
+### OAuth
+Google y Microsoft se habilitan solo cuando existen `client_id` y
+`client_secret`. El callback debe apuntar al frontend:
+`/login/oauth/callback/google` o `/login/oauth/callback/microsoft`. Tras validar
+el perfil externo, el backend busca un usuario activo con el mismo email y emite
+los JWT internos habituales.
 
 Respuesta:
 ```json

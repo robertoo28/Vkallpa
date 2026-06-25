@@ -122,6 +122,28 @@ export const login = async (email, password) =>
     skipRefresh: true,
   })
 
+export const fetchOAuthProviders = async () =>
+  apiFetch('/auth/oauth/providers', {
+    skipAuth: true,
+    skipRefresh: true,
+  })
+
+export const startOAuthLogin = async (provider, redirectUri) =>
+  apiFetch(`/auth/oauth/${provider}/start`, {
+    method: 'POST',
+    body: JSON.stringify({ redirect_uri: redirectUri }),
+    skipAuth: true,
+    skipRefresh: true,
+  })
+
+export const completeOAuthLogin = async (provider, code, state) =>
+  apiFetch(`/auth/oauth/${provider}/callback`, {
+    method: 'POST',
+    body: JSON.stringify({ code, state }),
+    skipAuth: true,
+    skipRefresh: true,
+  })
+
 export const requestPasswordReset = async (email) =>
   apiFetch('/auth/password-reset/request', {
     method: 'POST',

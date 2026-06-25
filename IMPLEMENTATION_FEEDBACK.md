@@ -261,3 +261,11 @@ debugging notes.
   the live UI by running a temporary local mock API with realistic responses.
 - Action next time: When Mongo/Docker is unavailable, use a short-lived mock API
   for protected frontend visual checks and stop the mock server after QA.
+
+### 2026-06-25 - OAuth login - Cypress context stubs
+- Context: A Login component test helper aliased default context stubs and then
+  individual tests overrode those stubs, so assertions watched stale aliases.
+- Feedback: Shared mount helpers should not alias default stubs that a test may
+  replace.
+- Action next time: Alias only the per-test stub being asserted, or have the
+  helper return its stubs explicitly.

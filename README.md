@@ -18,6 +18,11 @@ AUTH_USERNAME=admin
 AUTH_PASSWORD_HASH=plain:admin
 JWT_SECRET=tu_secreto
 JWT_EXPIRE_MINUTES=60
+OAUTH_REDIRECT_URI=http://127.0.0.1:5173/login/oauth/callback/google
+OAUTH_GOOGLE_CLIENT_ID=
+OAUTH_GOOGLE_CLIENT_SECRET=
+OAUTH_MICROSOFT_CLIENT_ID=
+OAUTH_MICROSOFT_CLIENT_SECRET=
 ```
 
 ### Instalación
@@ -111,3 +116,8 @@ GitHub Actions valida backend, frontend y builds Docker. En `main` publica:
 Por defecto:
 - Usuario: `admin`
 - Password: `admin`
+
+Para habilitar OAuth, registra el callback del proveedor como
+`/login/oauth/callback/{provider}` y configura el `client_id` y `client_secret`
+de Google o Microsoft. El login OAuth solo permite ingresar a usuarios ya
+creados en V-Kallpa cuyo email coincida con el perfil devuelto por el proveedor.
