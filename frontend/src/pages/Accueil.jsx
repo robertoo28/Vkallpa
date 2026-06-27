@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../api/client.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const Accueil = () => {
   const [data, setData] = useState(null)
@@ -12,11 +13,11 @@ const Accueil = () => {
   }, [])
 
   if (error) {
-    return <div className="panel error">{error}</div>
+    return <FeedbackMessage variant="error">{error}</FeedbackMessage>
   }
 
   if (!data) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement du tableau d'accueil" />
   }
 
   const formatNumber = (value) => {
@@ -57,7 +58,13 @@ const Accueil = () => {
             <span>Bâtiment</span>
             <span>Consommation annuelle (kWh)</span>
           </div>
-          {data.table.map((row, idx) => (
+          {data.table.length === 0 ? (
+            <EmptyState
+              message="Aucun batiment n'est disponible pour ce tenant."
+              title="Aucune consommation a afficher"
+            />
+          ) : (
+            data.table.map((row, idx) => (
             <div
               key={`${row.building}-${idx}`}
               className={`table-row level-${row.level}`}
@@ -68,7 +75,8 @@ const Accueil = () => {
               </span>
               <span>{formatNumber(row.consumption_kwh)}</span>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </section>
     </div>

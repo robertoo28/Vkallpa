@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+import { FeedbackMessage } from '../components/PageState.jsx'
 
 const buildProfilesPath = ({ building, endDate, startDate }) => {
   const params = new URLSearchParams({
@@ -86,7 +87,7 @@ const Profils = () => {
   }, [building, startDate, endDate])
 
   if (error) {
-    return <div className="panel error">{error}</div>
+    return <FeedbackMessage variant="error">{error}</FeedbackMessage>
   }
 
   const daily = data?.profiles?.daily_profile || []

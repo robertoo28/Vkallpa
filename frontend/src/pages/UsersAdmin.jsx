@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 import { BUSINESS_MODULE_OPTIONS, ROUTE_ITEMS, getRoleLabel } from '../navigation.js'
 
 const makeEmptyForm = (user) => ({
@@ -236,13 +237,15 @@ const UsersAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement des utilisateurs" />
   }
 
   return (
     <div className="page">
-      {!formOpen && error && <div className="panel error">{error}</div>}
-      {!formOpen && notice && <div className="panel success">{notice}</div>}
+      {!formOpen && error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {!formOpen && notice && (
+        <FeedbackMessage variant="success">{notice}</FeedbackMessage>
+      )}
 
       <section className="panel">
         <div className="panel-header">
@@ -267,34 +270,49 @@ const UsersAdmin = () => {
             <span>Modules</span>
             <span>Actions</span>
           </div>
-          {users.map((item) => (
-            <div key={item.id} className="table-row">
-              <span>{item.full_name}</span>
-              <span>{item.username}</span>
-              <span>{getRoleLabel(item.role)}</span>
-              <span>{item.company?.name || 'Vkallpa'}</span>
-              <span>
-                <span className={`status-pill ${item.status}`}>
-                  {statusLabels[item.status] || item.status}
+          {users.length === 0 ? (
+            <EmptyState
+              message="Crea el primer usuario para este tenant."
+              title="Aucun utilisateur disponible"
+            />
+          ) : (
+            users.map((item) => (
+              <div key={item.id} className="table-row">
+                <span>{item.full_name}</span>
+                <span>{item.username}</span>
+                <span>{getRoleLabel(item.role)}</span>
+                <span>{item.company?.name || 'Vkallpa'}</span>
+                <span>
+                  <span className={`status-pill ${item.status}`}>
+                    {statusLabels[item.status] || item.status}
+                  </span>
                 </span>
-              </span>
-              <span>
-                {formatModulePermissions(item.effective_module_permissions) || 'Sans acces'}
-              </span>
-              <span className="inline-actions">
-                <button className="btn-secondary small" onClick={() => handleEdit(item)}>
-                  Modifier
-                </button>
-                <button
-                  className={item.status === 'active' ? 'btn-danger small' : 'btn-secondary small'}
-                  disabled={item.id === user?.id}
-                  onClick={() => handleToggleStatus(item)}
-                >
-                  {item.status === 'active' ? 'Desactiver' : 'Activer'}
-                </button>
-              </span>
-            </div>
-          ))}
+                <span>
+                  {formatModulePermissions(item.effective_module_permissions) ||
+                    'Sans acces'}
+                </span>
+                <span className="inline-actions">
+                  <button
+                    className="btn-secondary small"
+                    onClick={() => handleEdit(item)}
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    className={
+                      item.status === 'active'
+                        ? 'btn-danger small'
+                        : 'btn-secondary small'
+                    }
+                    disabled={item.id === user?.id}
+                    onClick={() => handleToggleStatus(item)}
+                  >
+                    {item.status === 'active' ? 'Desactiver' : 'Activer'}
+                  </button>
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </section>
 
@@ -308,8 +326,10 @@ const UsersAdmin = () => {
               </button>
             </div>
 
-            {error && <div className="panel error">{error}</div>}
-            {notice && <div className="panel success">{notice}</div>}
+            {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+            {notice && (
+              <FeedbackMessage variant="success">{notice}</FeedbackMessage>
+            )}
 
             <form className="admin-form" onSubmit={handleSubmit}>
               <div>

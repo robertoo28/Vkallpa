@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css'
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+import { EmptyState, FeedbackMessage } from '../components/PageState.jsx'
 
 const FILTER_STORAGE_KEY = 'vk_dashboard_filters'
 
@@ -377,7 +378,7 @@ const DashboardMulti = () => {
   }, [filters, selectedTenant, user])
 
   if (error && !data) {
-    return <div className="panel error">{error}</div>
+    return <FeedbackMessage variant="error">{error}</FeedbackMessage>
   }
 
   if (!data) {
@@ -428,8 +429,10 @@ const DashboardMulti = () => {
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
-      {summaryLoading && <div className="panel warning">Actualisation...</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {summaryLoading && (
+        <FeedbackMessage variant="warning">Actualisation en cours.</FeedbackMessage>
+      )}
 
       <section className="panel">
         <div className="filters">
@@ -495,8 +498,8 @@ const DashboardMulti = () => {
         </div>
       </section>
 
-      {kpiError && <div className="panel error">{kpiError}</div>}
-      {trendError && <div className="panel error">{trendError}</div>}
+      {kpiError && <FeedbackMessage variant="error">{kpiError}</FeedbackMessage>}
+      {trendError && <FeedbackMessage variant="error">{trendError}</FeedbackMessage>}
 
       <section className="kpi-grid">
         <div className="kpi">
@@ -553,7 +556,9 @@ const DashboardMulti = () => {
         </div>
       </section>
 
-      {heatmapError && <div className="panel error">{heatmapError}</div>}
+      {heatmapError && (
+        <FeedbackMessage variant="error">{heatmapError}</FeedbackMessage>
+      )}
 
       <section className="heatmap-layout">
         <div className="panel heatmap-panel">
@@ -658,7 +663,10 @@ const DashboardMulti = () => {
               </div>
             </>
           ) : (
-            <div className="heatmap-empty">Aucun site disponible</div>
+            <EmptyState
+              message="Configura sitios o ajusta los filtros para ver el mapa."
+              title="Aucun site disponible"
+            />
           )}
         </div>
       </section>

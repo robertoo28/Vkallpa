@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+import { FeedbackMessage } from '../components/PageState.jsx'
 
 const buildComparisonPath = ({ building, comparisons, referenceDate }) => {
   const params = new URLSearchParams()
@@ -65,7 +66,7 @@ const ComparaisonPuissance = () => {
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
 
       <section className="panel filters">
         <div>

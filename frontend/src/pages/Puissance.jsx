@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+import { FeedbackMessage } from '../components/PageState.jsx'
 
 const buildPuissancePath = ({ building, endDate, startDate }) => {
   const params = new URLSearchParams({
@@ -82,7 +83,7 @@ const Puissance = () => {
   }, [building, startDate, endDate])
 
   if (error) {
-    return <div className="panel error">{error}</div>
+    return <FeedbackMessage variant="error">{error}</FeedbackMessage>
   }
 
   const dates = data?.daily?.map((day) => day.date) || []

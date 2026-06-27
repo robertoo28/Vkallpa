@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const severityLabels = {
   high: 'Haute',
@@ -217,13 +218,13 @@ const Anomalies = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement du panel anomalies" />
   }
 
   return (
     <div className="page anomalies-page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <section className="panel">
         <div className="panel-header">
@@ -350,7 +351,10 @@ const Anomalies = () => {
           </div>
 
           {items.length === 0 ? (
-            <div className="anomaly-empty">Aucune anomalie detectee</div>
+            <EmptyState
+              message="Ajusta los filtros o entrena el modelo si esperabas resultados."
+              title="Aucune anomalie detectee"
+            />
           ) : (
             items.map((item) => {
               const draft = drafts[item.id] || {

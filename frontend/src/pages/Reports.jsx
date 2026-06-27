@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { API_BASE, apiFetch, getStoredToken } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const reportTypes = [
   { value: 'executive', label: 'Ejecutivo' },
@@ -226,13 +227,13 @@ const Reports = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Cargando reportes" />
   }
 
   return (
     <div className="page reports-page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <section className="panel reports-command-panel">
         <div className="panel-header">
@@ -373,7 +374,10 @@ const Reports = () => {
           </div>
 
           {reports.length === 0 ? (
-            <div className="report-history-empty">Sin reportes generados</div>
+            <EmptyState
+              message="Genera un PDF o Excel para conservarlo en el historial del tenant."
+              title="Sin reportes generados"
+            />
           ) : (
             reports.map((report) => (
               <div

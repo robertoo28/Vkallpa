@@ -261,3 +261,14 @@ debugging notes.
   the live UI by running a temporary local mock API with realistic responses.
 - Action next time: When Mongo/Docker is unavailable, use a short-lived mock API
   for protected frontend visual checks and stop the mock server after QA.
+
+### 2026-06-27 - KAN-35 - Demo seed performance
+- Context: The first demo dataset seeder reused the full Enedis mock sync path,
+  which made a two-day mongomock regression slow because it exercised
+  downstream hooks that were not needed for fixture generation.
+- Feedback: Demo fixtures should use deterministic seeders sized for repeatable
+  setup instead of production ingestion flows when the story only needs demo
+  data availability.
+- Action next time: Generate high-volume demo records through a dedicated
+  idempotent seeder, and keep production sync coverage on narrow regression
+  scenarios.

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const defaultMapping = {
   timestamp: 'Date',
@@ -374,13 +375,13 @@ const DataSourcesAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement des sources de donnees" />
   }
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <div className="data-source-layout">
         <section className="panel">
@@ -528,19 +529,26 @@ const DataSourcesAdmin = () => {
             </div>
 
             <div className="source-file-list">
-              {files.map((file) => (
-                <button
-                  key={file.name}
-                  className={
-                    file.name === selectedFile ? 'file-button active' : 'file-button'
-                  }
-                  onClick={() => setSelectedFile(file.name)}
-                  type="button"
-                >
-                  <span>{file.name}</span>
-                  <strong>{file.format.toUpperCase()}</strong>
-                </button>
-              ))}
+              {files.length === 0 ? (
+                <EmptyState
+                  message="Revisa el contenedor o el prefijo configurado."
+                  title="Aucun fichier disponible"
+                />
+              ) : (
+                files.map((file) => (
+                  <button
+                    key={file.name}
+                    className={
+                      file.name === selectedFile ? 'file-button active' : 'file-button'
+                    }
+                    onClick={() => setSelectedFile(file.name)}
+                    type="button"
+                  >
+                    <span>{file.name}</span>
+                    <strong>{file.format.toUpperCase()}</strong>
+                  </button>
+                ))
+              )}
             </div>
 
             {selectedFile && (
@@ -591,7 +599,10 @@ const DataSourcesAdmin = () => {
                 <span>Periode</span>
               </div>
               {syncHistory.length === 0 ? (
-                <div className="sync-history-empty">Aucune synchronisation</div>
+                <EmptyState
+                  message="Ejecuta una sincronizacion para registrar el primer lote."
+                  title="Aucune synchronisation"
+                />
               ) : (
                 syncHistory.map((item) => (
                   <div className="sync-history-row" key={item.id}>
