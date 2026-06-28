@@ -167,6 +167,48 @@ class LoginResponse(BaseModel):
     user: CurrentUserProfile
 
 
+class OAuthProviderItem(BaseModel):
+    id: str
+    label: str
+
+
+class OAuthProvidersResponse(BaseModel):
+    items: list[OAuthProviderItem]
+
+
+class OAuthStartRequest(BaseModel):
+    redirect_uri: str | None = None
+
+    @field_validator("redirect_uri")
+    @classmethod
+    def validate_redirect_uri(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Redirect URI is required")
+        return value
+
+
+class OAuthStartResponse(BaseModel):
+    provider: str
+    authorization_url: str
+    state: str
+
+
+class OAuthCallbackRequest(BaseModel):
+    code: str
+    state: str
+
+    @field_validator("code", "state")
+    @classmethod
+    def validate_required_value(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("OAuth callback value is required")
+        return value
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str
 

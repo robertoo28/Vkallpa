@@ -17,6 +17,7 @@ from backend.app.core.mongo import (
     get_enedis_usage_points_collection,
     get_energy_data_collection,
     get_ingestion_runs_collection,
+    get_oauth_states_collection,
     reset_database_state,
     set_test_database,
 )
@@ -136,6 +137,15 @@ def auth_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def configure_google_oauth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "oauth_google_client_id", "google-client")
+    monkeypatch.setattr(settings, "oauth_google_client_secret", "google-secret")
+    monkeypatch.setattr(settings, "oauth_google_authorize_url", "https://idp/auth")
+    monkeypatch.setattr(settings, "oauth_google_token_url", "https://idp/token")
+    monkeypatch.setattr(settings, "oauth_google_userinfo_url", "https://idp/userinfo")
+    monkeypatch.setattr(settings, "oauth_google_scopes", "openid email profile")
+
+
 def build_test_token(
     user_id: str,
     tenant_id: str | None,
@@ -216,6 +226,154 @@ def test_login_accepts_email_and_returns_jwt_claims(client: TestClient):
     )
     assert refresh.status_code == 200, refresh.text
     assert refresh.json()["user"]["username"] == "jwt-admin@example.com"
+
+
+def test_oauth_provider_list_returns_configured_providers(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure_google_oauth(monkeypatch)
+
+    response = client.get("/api/v1/auth/oauth/providers")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["items"] == [{"id": "google", "label": "Google"}]
+
+
+def test_oauth_start_stores_state_and_authorization_url(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure_google_oauth(monkeypatch)
+    redirect_uri = "http://127.0.0.1:5173/login/oauth/callback/google"
+
+    response = client.post(
+        "/api/v1/auth/oauth/google/start",
+        json={"redirect_uri": redirect_uri},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["provider"] == "google"
+    assert payload["state"]
+    assert "https://idp/auth?" in payload["authorization_url"]
+    assert "client_id=google-client" in payload["authorization_url"]
+
+    state_doc = get_oauth_states_collection().find_one({"provider": "google"})
+    assert state_doc is not None
+    assert state_doc["redirect_uri"] == redirect_uri
+    assert state_doc["used_at"] is None
+
+
+def test_oauth_start_rejects_untrusted_redirect_uri(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure_google_oauth(monkeypatch)
+
+    response = client.post(
+        "/api/v1/auth/oauth/google/start",
+        json={"redirect_uri": "https://evil.test/login/oauth/callback/google"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid OAuth redirect URI"
+
+
+def test_oauth_callback_returns_internal_session_for_registered_email(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure_google_oauth(monkeypatch)
+    admin = login(client, "admin", "admin")
+    admin_headers = auth_headers(admin["access_token"])
+    tenant = client.post(
+        "/api/v1/tenants",
+        headers=admin_headers,
+        json={
+            "tenant_id": "oauth-power",
+            "name": "OAuth Power",
+            "allowed_building_ids": ["alpha.xlsx"],
+            "admin_username": "oauth-admin@example.com",
+            "admin_full_name": "OAuth Admin",
+            "admin_password": "secret1",
+        },
+    )
+    assert tenant.status_code == 201, tenant.text
+
+    redirect_uri = "http://127.0.0.1:5173/login/oauth/callback/google"
+    start = client.post(
+        "/api/v1/auth/oauth/google/start",
+        json={"redirect_uri": redirect_uri},
+    )
+    assert start.status_code == 200, start.text
+    state = start.json()["state"]
+    token_requests: list[dict[str, str]] = []
+
+    def fake_post_form_json(url: str, data: dict[str, str]) -> dict[str, str]:
+        token_requests.append({"url": url, **data})
+        return {"access_token": "provider-access-token"}
+
+    def fake_get_json(url: str, access_token: str) -> dict[str, object]:
+        assert url == "https://idp/userinfo"
+        assert access_token == "provider-access-token"
+        return {"email": "oauth-admin@example.com", "email_verified": True}
+
+    monkeypatch.setattr("backend.app.auth.oauth._post_form_json", fake_post_form_json)
+    monkeypatch.setattr("backend.app.auth.oauth._get_json", fake_get_json)
+
+    response = client.post(
+        "/api/v1/auth/oauth/google/callback",
+        json={"code": "oauth-code", "state": state},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["user"]["username"] == "oauth-admin@example.com"
+    assert payload["user"]["company"]["tenant_id"] == "oauth-power"
+    assert payload["refresh_token"]
+    assert token_requests[0]["redirect_uri"] == redirect_uri
+
+    state_doc = get_oauth_states_collection().find_one({"provider": "google"})
+    assert state_doc is not None
+    assert state_doc["used_at"] is not None
+
+    audit_log = get_audit_logs_collection().find_one(
+        {"tenant_id": "oauth-power", "action": "auth.oauth_login"}
+    )
+    assert audit_log is not None
+    assert audit_log["details"]["provider"] == "google"
+
+
+def test_oauth_callback_rejects_unregistered_email(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure_google_oauth(monkeypatch)
+    start = client.post(
+        "/api/v1/auth/oauth/google/start",
+        json={
+            "redirect_uri": "http://127.0.0.1:5173/login/oauth/callback/google",
+        },
+    )
+    assert start.status_code == 200, start.text
+
+    monkeypatch.setattr(
+        "backend.app.auth.oauth._post_form_json",
+        lambda _url, _data: {"access_token": "provider-access-token"},
+    )
+    monkeypatch.setattr(
+        "backend.app.auth.oauth._get_json",
+        lambda _url, _token: {"email": "missing@example.com"},
+    )
+
+    response = client.post(
+        "/api/v1/auth/oauth/google/callback",
+        json={"code": "oauth-code", "state": start.json()["state"]},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "OAuth user is not registered"
 
 
 def test_login_rejects_incorrect_credentials(client: TestClient):

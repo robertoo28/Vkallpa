@@ -11,13 +11,22 @@ const companyUser = {
   company: { name: 'Acme Energy' },
 }
 
+const buildAuthContextValue = (overrides = {}) => ({
+  beginOAuthLogin: cy.stub(),
+  finishOAuthLogin: cy.stub(),
+  loadOAuthProviders: cy.stub().resolves([]),
+  login: cy.stub().resolves(companyUser),
+  user: null,
+  ...overrides,
+})
+
 const mountLogin = ({ initialEntry = '/login', login } = {}) => {
+  const loginStub = login || cy.stub().resolves(companyUser).as('login')
   mount(
     <AuthContext.Provider
-      value={{
-        login: login || cy.stub().resolves(companyUser).as('login'),
-        user: null,
-      }}
+      value={buildAuthContextValue({
+        login: loginStub,
+      })}
     >
       <MemoryRouter initialEntries={[initialEntry]}>
         <Login />
@@ -52,6 +61,35 @@ describe('Login', () => {
     cy.contains(
       'Si le compte existe, nous enverrons les instructions de recuperation.',
     ).should('be.visible')
+  })
+
+  it('starts the configured OAuth provider flow', () => {
+    const loadOAuthProviders = cy
+      .stub()
+      .resolves([{ id: 'google', label: 'Google' }])
+      .as('loadOAuthProviders')
+    const beginOAuthLogin = cy
+      .stub()
+      .resolves({ authorization_url: '#oauth-redirect' })
+      .as('beginOAuthLogin')
+
+    mount(
+      <AuthContext.Provider
+        value={buildAuthContextValue({ beginOAuthLogin, loadOAuthProviders })}
+      >
+        <MemoryRouter initialEntries={['/login']}>
+          <Login />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    cy.contains('button', 'Continuer avec Google').click()
+    cy.get('@beginOAuthLogin').should(
+      'have.been.calledWith',
+      'google',
+      'http://localhost:5173/login/oauth/callback/google',
+    )
+    cy.location('hash').should('eq', '#oauth-redirect')
   })
 
   it('validates password confirmation before calling the reset API', () => {

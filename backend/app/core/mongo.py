@@ -52,6 +52,11 @@ def get_password_reset_tokens_collection() -> Collection:
     return get_database()["password_reset_tokens"]
 
 
+def get_oauth_states_collection() -> Collection:
+    """Return one-use OAuth state records for authorization-code login."""
+    return get_database()["oauth_states"]
+
+
 def get_data_sources_collection() -> Collection:
     """Return the tenant data source configuration collection."""
     return get_database()["data_sources"]
@@ -108,6 +113,7 @@ def initialize_database() -> None:
     audit_logs = db["audit_logs"]
     email_outbox = db["email_outbox"]
     password_reset_tokens = db["password_reset_tokens"]
+    oauth_states = db["oauth_states"]
     data_sources = db["data_sources"]
     enedis_authorizations = db["enedis_authorizations"]
     enedis_usage_points = db["enedis_usage_points"]
@@ -164,6 +170,19 @@ def initialize_database() -> None:
     password_reset_tokens.create_index(
         [("expires_at", ASCENDING)],
         name="password_reset_expires_at_idx",
+    )
+    oauth_states.create_index(
+        [("state_hash", ASCENDING)],
+        unique=True,
+        name="oauth_states_state_hash_unique",
+    )
+    oauth_states.create_index(
+        [("expires_at", ASCENDING)],
+        name="oauth_states_expires_at_idx",
+    )
+    oauth_states.create_index(
+        [("provider", ASCENDING), ("used_at", ASCENDING)],
+        name="oauth_states_provider_used_idx",
     )
     data_sources.create_index(
         [("tenant_id", ASCENDING)],
