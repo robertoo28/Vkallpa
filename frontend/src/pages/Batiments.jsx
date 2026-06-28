@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Plot from 'react-plotly.js'
 import { apiFetch } from '../api/client.js'
 import ChartSkeleton from '../components/ChartSkeleton.jsx'
+import { FeedbackMessage } from '../components/PageState.jsx'
 
 const buildComparisonPath = ({
   aggregation,
@@ -82,7 +83,7 @@ const Batiments = () => {
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
 
       <section className="panel filters">
         <div>
@@ -167,9 +168,9 @@ const Batiments = () => {
       {data && !compareLoading && (
         <>
           {data.missing_superficies.length > 0 && (
-            <section className="panel warning">
+            <FeedbackMessage variant="warning">
               Superficies manquantes: {data.missing_superficies.join(', ')}
-            </section>
+            </FeedbackMessage>
           )}
           <section className="panel">
             <h3>Analyse temporelle comparative</h3>

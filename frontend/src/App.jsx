@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { useAuth } from './auth/useAuth.js'
 import Layout from './components/Layout.jsx'
+import { LoadingState } from './components/PageState.jsx'
 import Accueil from './pages/Accueil.jsx'
 import Alerts from './pages/Alerts.jsx'
 import Anomalies from './pages/Anomalies.jsx'
@@ -24,7 +25,10 @@ import { getDefaultPath, hasModuleAccess, hasRoleAccess } from './navigation.js'
 
 const LoadingScreen = () => (
   <div className="loading-page">
-    <div className="panel">Chargement de la session...</div>
+    <LoadingState
+      message="Validation du profil et des permissions."
+      title="Chargement de la session"
+    />
   </div>
 )
 

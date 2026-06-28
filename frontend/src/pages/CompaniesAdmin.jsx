@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const emptyForm = {
   id: null,
@@ -144,13 +145,13 @@ const CompaniesAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement des tenants" />
   }
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <section className="panel">
         <div className="panel-header">
@@ -387,32 +388,42 @@ const CompaniesAdmin = () => {
             <span>Quota</span>
             <span>Action</span>
           </div>
-          {tenants.map((tenant) => (
-            <div key={tenant.id} className="table-row">
-              <span>{tenant.name}</span>
-              <span>{tenant.tenant_id}</span>
-              <span>
-                <span className={`status-pill ${tenant.status}`}>
-                  {statusLabels[tenant.status] || tenant.status}
+          {tenants.length === 0 ? (
+            <EmptyState
+              message="Crea el primer tenant antes de registrar usuarios o datos."
+              title="Aucun tenant disponible"
+            />
+          ) : (
+            tenants.map((tenant) => (
+              <div key={tenant.id} className="table-row">
+                <span>{tenant.name}</span>
+                <span>{tenant.tenant_id}</span>
+                <span>
+                  <span className={`status-pill ${tenant.status}`}>
+                    {statusLabels[tenant.status] || tenant.status}
+                  </span>
                 </span>
-              </span>
-              <span>
-                {tenant.allowed_building_ids.length > 0
-                  ? tenant.allowed_building_ids
-                      .slice(0, 3)
-                      .map((id) => buildingLabels[id] || id)
-                      .join(', ')
-                  : 'Sans batiments'}
-              </span>
-              <span>{tenant.user_count}</span>
-              <span>{tenant.user_quota}</span>
-              <span>
-                <button className="btn-secondary small" onClick={() => handleEdit(tenant)}>
-                  Modifier
-                </button>
-              </span>
-            </div>
-          ))}
+                <span>
+                  {tenant.allowed_building_ids.length > 0
+                    ? tenant.allowed_building_ids
+                        .slice(0, 3)
+                        .map((id) => buildingLabels[id] || id)
+                        .join(', ')
+                    : 'Sans batiments'}
+                </span>
+                <span>{tenant.user_count}</span>
+                <span>{tenant.user_quota}</span>
+                <span>
+                  <button
+                    className="btn-secondary small"
+                    onClick={() => handleEdit(tenant)}
+                  >
+                    Modifier
+                  </button>
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </section>
     </div>

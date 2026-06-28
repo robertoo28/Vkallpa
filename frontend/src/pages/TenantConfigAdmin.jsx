@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const defaultConfig = {
   general: {
@@ -276,13 +277,13 @@ const TenantConfigAdmin = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Chargement de la configuration" />
   }
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <section className="panel">
         <div className="panel-header">
@@ -324,7 +325,7 @@ const TenantConfigAdmin = () => {
 
       <section className="panel">
         {configLoading ? (
-          <div>Chargement...</div>
+          <LoadingState title="Chargement des parametres" />
         ) : (
           <form className="config-form" onSubmit={handleSave}>
             {category.fields.map((field) => (

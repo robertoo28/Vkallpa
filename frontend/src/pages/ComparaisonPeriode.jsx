@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../api/client.js'
+import { FeedbackMessage } from '../components/PageState.jsx'
 
 const ComparaisonPeriode = () => {
   const [buildings, setBuildings] = useState([])
@@ -55,7 +56,7 @@ const ComparaisonPeriode = () => {
 
   return (
     <div className="page">
-      {error && <div className="panel error">{error}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
 
       <section className="panel filters">
         <div>

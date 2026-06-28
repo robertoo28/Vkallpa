@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { apiFetch } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
+import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const conditionOptions = [
   { value: 'consumption_threshold', label: 'Consumo superado' },
@@ -265,13 +266,13 @@ const Alerts = () => {
   }
 
   if (loading) {
-    return <div className="panel">Chargement...</div>
+    return <LoadingState title="Cargando reglas y notificaciones" />
   }
 
   return (
     <div className="page alerts-page">
-      {error && <div className="panel error">{error}</div>}
-      {notice && <div className="panel success">{notice}</div>}
+      {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+      {notice && <FeedbackMessage variant="success">{notice}</FeedbackMessage>}
 
       <section className="panel alerts-command-panel">
         <div className="panel-header">
@@ -448,7 +449,10 @@ const Alerts = () => {
           </div>
 
           {rules.length === 0 ? (
-            <div className="alerts-empty">Sin reglas configuradas</div>
+            <EmptyState
+              message="Crea una regla para activar alertas por consumo, costo o anomalias."
+              title="Sin reglas configuradas"
+            />
           ) : (
             rules.map((rule) => (
               <div
@@ -500,7 +504,10 @@ const Alerts = () => {
 
         <div className="alerts-notification-list">
           {notifications.length === 0 ? (
-            <div className="alerts-empty">Sin notificaciones</div>
+            <EmptyState
+              message="Las alertas generaran eventos in-app cuando se cumplan sus condiciones."
+              title="Sin notificaciones"
+            />
           ) : (
             notifications.map((notification) => (
               <div
