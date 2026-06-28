@@ -107,6 +107,108 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
         validation_alias=AliasChoices("FRONTEND_BASE_URL", "frontend_base_url"),
     )
+    oauth_redirect_uri: str = Field(
+        "http://127.0.0.1:5173/login/oauth/callback/google",
+        validation_alias=AliasChoices("OAUTH_REDIRECT_URI", "oauth_redirect_uri"),
+    )
+    oauth_state_expire_minutes: int = Field(
+        10,
+        validation_alias=AliasChoices(
+            "OAUTH_STATE_EXPIRE_MINUTES",
+            "oauth_state_expire_minutes",
+        ),
+    )
+    oauth_http_timeout_seconds: float = Field(
+        10.0,
+        validation_alias=AliasChoices(
+            "OAUTH_HTTP_TIMEOUT_SECONDS",
+            "oauth_http_timeout_seconds",
+        ),
+    )
+    oauth_google_client_id: str | None = Field(
+        None,
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_CLIENT_ID",
+            "oauth_google_client_id",
+        ),
+    )
+    oauth_google_client_secret: str | None = Field(
+        None,
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_CLIENT_SECRET",
+            "oauth_google_client_secret",
+        ),
+    )
+    oauth_google_authorize_url: str = Field(
+        "https://accounts.google.com/o/oauth2/v2/auth",
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_AUTHORIZE_URL",
+            "oauth_google_authorize_url",
+        ),
+    )
+    oauth_google_token_url: str = Field(
+        "https://oauth2.googleapis.com/token",
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_TOKEN_URL",
+            "oauth_google_token_url",
+        ),
+    )
+    oauth_google_userinfo_url: str = Field(
+        "https://openidconnect.googleapis.com/v1/userinfo",
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_USERINFO_URL",
+            "oauth_google_userinfo_url",
+        ),
+    )
+    oauth_google_scopes: str = Field(
+        "openid email profile",
+        validation_alias=AliasChoices(
+            "OAUTH_GOOGLE_SCOPES",
+            "oauth_google_scopes",
+        ),
+    )
+    oauth_microsoft_client_id: str | None = Field(
+        None,
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_CLIENT_ID",
+            "oauth_microsoft_client_id",
+        ),
+    )
+    oauth_microsoft_client_secret: str | None = Field(
+        None,
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_CLIENT_SECRET",
+            "oauth_microsoft_client_secret",
+        ),
+    )
+    oauth_microsoft_authorize_url: str = Field(
+        "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_AUTHORIZE_URL",
+            "oauth_microsoft_authorize_url",
+        ),
+    )
+    oauth_microsoft_token_url: str = Field(
+        "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_TOKEN_URL",
+            "oauth_microsoft_token_url",
+        ),
+    )
+    oauth_microsoft_userinfo_url: str = Field(
+        "https://graph.microsoft.com/oidc/userinfo",
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_USERINFO_URL",
+            "oauth_microsoft_userinfo_url",
+        ),
+    )
+    oauth_microsoft_scopes: str = Field(
+        "openid email profile",
+        validation_alias=AliasChoices(
+            "OAUTH_MICROSOFT_SCOPES",
+            "oauth_microsoft_scopes",
+        ),
+    )
     jwt_algorithm: str = "HS256"
     cors_allow_origins: List[str] = ["*"]
 

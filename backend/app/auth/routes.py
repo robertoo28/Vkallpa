@@ -2,11 +2,21 @@ from fastapi import APIRouter, Depends
 
 from ..core.security import create_token_pair
 from .dependencies import get_current_user, get_current_user_from_refresh_token
+from .oauth import (
+    build_oauth_authorization,
+    complete_oauth_authorization,
+    list_oauth_providers,
+)
 from .schemas import (
     CurrentUserProfile,
     LoginRequest,
     LoginResponse,
     MessageResponse,
+    OAuthCallbackRequest,
+    OAuthProviderItem,
+    OAuthProvidersResponse,
+    OAuthStartRequest,
+    OAuthStartResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     RefreshRequest,
@@ -42,6 +52,35 @@ def _build_login_response(current_user: CurrentUserContext) -> LoginResponse:
 @router.post("/login", response_model=LoginResponse)
 def login(payload: LoginRequest) -> LoginResponse:
     current_user = authenticate_user(payload.identifier, payload.password)
+    return _build_login_response(current_user)
+
+
+@router.get("/oauth/providers", response_model=OAuthProvidersResponse)
+def oauth_providers() -> OAuthProvidersResponse:
+    return OAuthProvidersResponse(
+        items=[
+            OAuthProviderItem(id=provider.id, label=provider.label)
+            for provider in list_oauth_providers()
+        ]
+    )
+
+
+@router.post("/oauth/{provider}/start", response_model=OAuthStartResponse)
+def oauth_start(provider: str, payload: OAuthStartRequest) -> OAuthStartResponse:
+    authorization = build_oauth_authorization(provider, payload.redirect_uri)
+    return OAuthStartResponse.model_validate(authorization)
+
+
+@router.post("/oauth/{provider}/callback", response_model=LoginResponse)
+def oauth_callback(
+    provider: str,
+    payload: OAuthCallbackRequest,
+) -> LoginResponse:
+    current_user = complete_oauth_authorization(
+        provider,
+        payload.code,
+        payload.state,
+    )
     return _build_login_response(current_user)
 
 
