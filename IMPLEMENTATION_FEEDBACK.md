@@ -269,3 +269,11 @@ debugging notes.
   replace.
 - Action next time: Alias only the per-test stub being asserted, or have the
   helper return its stubs explicitly.
+
+### 2026-06-27 - KAN-30 - ML pipeline fixtures
+- Context: The training-to-scoring regression needed new records after model
+  training and a deterministic anomaly pattern.
+- Feedback: Energy records can collide on timestamp/site uniqueness, and a
+  single extreme point may not be flagged by the trained Isolation Forest.
+- Action next time: Use distinct scoring timestamps and a clearly shifted
+  scoring run when validating the real trained model end-to-end.
