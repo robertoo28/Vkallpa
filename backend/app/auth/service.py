@@ -334,6 +334,36 @@ def authenticate_user(username: str, password: str) -> CurrentUserContext:
     return _build_current_user_context(user_doc, company_doc)
 
 
+def authenticate_oauth_user(email: str, provider: str) -> CurrentUserContext:
+    """Authenticate an OAuth identity by matching it to an existing user email."""
+    users = get_users_collection()
+    normalized_email = email.strip().lower()
+    raw_email = email.strip()
+    user_doc = users.find_one({"username": normalized_email, "deleted_at": None})
+    if not user_doc and raw_email != normalized_email:
+        user_doc = users.find_one({"username": raw_email, "deleted_at": None})
+    if not user_doc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="OAuth user is not registered",
+        )
+
+    company_doc = None
+    if user_doc.get("company_id"):
+        company_doc = _resolve_company(serialize_mongo_id(user_doc.get("company_id")))
+    _assert_user_login_allowed(user_doc, company_doc)
+
+    current_user = _build_current_user_context(user_doc, company_doc)
+    _record_audit_log(
+        current_user,
+        current_user.company_tenant_id or "vkallpa",
+        "auth.oauth_login",
+        current_user.user_id,
+        {"provider": provider, "username": current_user.username},
+    )
+    return current_user
+
+
 def get_current_user_context(user_id: str) -> CurrentUserContext:
     users = get_users_collection()
     user_doc = users.find_one(

@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   AUTH_CHANGED_EVENT,
   clearStoredSession,
+  completeOAuthLogin,
   fetchCurrentUser,
+  fetchOAuthProviders,
   getStoredToken,
   login as loginRequest,
   setStoredSession,
+  startOAuthLogin,
 } from '../api/client.js'
 import { AuthContext } from './auth-context.js'
 
@@ -60,23 +63,39 @@ export const AuthProvider = ({ children }) => {
     }
   }, [token])
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const response = await loginRequest(email, password)
     setStoredSession(response.access_token, response.refresh_token)
     setUser(response.user)
     return response.user
-  }
+  }, [])
 
-  const logout = () => {
+  const logout = useCallback(() => {
     clearStoredSession()
     setUser(null)
-  }
+  }, [])
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     const profile = await fetchCurrentUser()
     setUser(profile)
     return profile
-  }
+  }, [])
+
+  const loadOAuthProviders = useCallback(async () => {
+    const response = await fetchOAuthProviders()
+    return response.items || []
+  }, [])
+
+  const beginOAuthLogin = useCallback(async (provider, redirectUri) => {
+    return startOAuthLogin(provider, redirectUri)
+  }, [])
+
+  const finishOAuthLogin = useCallback(async (provider, code, state) => {
+    const response = await completeOAuthLogin(provider, code, state)
+    setStoredSession(response.access_token, response.refresh_token)
+    setUser(response.user)
+    return response.user
+  }, [])
 
   const value = useMemo(
     () => ({
@@ -86,8 +105,21 @@ export const AuthProvider = ({ children }) => {
       login,
       logout,
       refreshUser,
+      loadOAuthProviders,
+      beginOAuthLogin,
+      finishOAuthLogin,
     }),
-    [token, user, loading],
+    [
+      token,
+      user,
+      loading,
+      login,
+      logout,
+      refreshUser,
+      loadOAuthProviders,
+      beginOAuthLogin,
+      finishOAuthLogin,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

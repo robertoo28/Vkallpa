@@ -1,36 +1,122 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { confirmPasswordReset, requestPasswordReset } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import logo from '../assets/V-Kallpa.png'
 import { getDefaultPath } from '../navigation.js'
 
+const loadNoOAuthProviders = async () => []
+
+const rejectUnavailableOAuth = async () => {
+  throw new Error('OAuth unavailable')
+}
+
 const Login = () => {
   const navigate = useNavigate()
+  const { provider: callbackProvider } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { login, user } = useAuth()
+  const {
+    beginOAuthLogin = rejectUnavailableOAuth,
+    finishOAuthLogin = rejectUnavailableOAuth,
+    loadOAuthProviders = loadNoOAuthProviders,
+    login,
+    user,
+  } = useAuth()
   const initialResetToken = searchParams.get('reset_token') || ''
-  const [mode, setMode] = useState(initialResetToken ? 'reset' : 'login')
+  const [mode, setMode] = useState(
+    callbackProvider ? 'oauth' : initialResetToken ? 'reset' : 'login',
+  )
   const [email, setEmail] = useState('admin')
   const [password, setPassword] = useState('admin')
   const [resetToken, setResetToken] = useState(initialResetToken)
   const [resetPassword, setResetPassword] = useState('')
   const [resetPasswordConfirm, setResetPasswordConfirm] = useState('')
+  const [oauthProviders, setOauthProviders] = useState([])
+  const [oauthLoadingProvider, setOauthLoadingProvider] = useState(null)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [loading, setLoading] = useState(false)
+  const oauthCallbackHandled = useRef(null)
 
-  useEffect(() => {
-    if (user) {
-      navigate(getDefaultPath(user), { replace: true })
-    }
-  }, [navigate, user])
+  const buildOAuthRedirectUri = (provider) => {
+    return `${window.location.origin}/login/oauth/callback/${provider}`
+  }
 
-  const resetFeedback = () => {
+  const resetFeedback = useCallback(() => {
     setError(null)
     setNotice(null)
-  }
+  }, [])
+
+  useEffect(() => {
+    if (user && !callbackProvider) {
+      navigate(getDefaultPath(user), { replace: true })
+    }
+  }, [callbackProvider, navigate, user])
+
+  useEffect(() => {
+    let active = true
+
+    const loadProviders = async () => {
+      try {
+        const providers = await loadOAuthProviders()
+        if (active) {
+          setOauthProviders(providers)
+        }
+      } catch {
+        if (active) {
+          setOauthProviders([])
+        }
+      }
+    }
+
+    loadProviders()
+
+    return () => {
+      active = false
+    }
+  }, [loadOAuthProviders])
+
+  useEffect(() => {
+    if (!callbackProvider) {
+      return
+    }
+
+    const callbackKey = `${callbackProvider}:${searchParams.toString()}`
+    if (oauthCallbackHandled.current === callbackKey) {
+      return
+    }
+    oauthCallbackHandled.current = callbackKey
+
+    const code = searchParams.get('code')
+    const state = searchParams.get('state')
+    const providerError = searchParams.get('error')
+    setMode('oauth')
+    resetFeedback()
+
+    if (providerError) {
+      setError('Connexion OAuth annulee par le fournisseur.')
+      return
+    }
+    if (!code || !state) {
+      setError("La reponse OAuth n'est pas valide.")
+      return
+    }
+
+    const completeCallback = async () => {
+      setLoading(true)
+      try {
+        const profile = await finishOAuthLogin(callbackProvider, code, state)
+        navigate(getDefaultPath(profile), { replace: true })
+      } catch {
+        setError('Connexion OAuth impossible pour ce compte.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    completeCallback()
+  }, [callbackProvider, finishOAuthLogin, navigate, resetFeedback, searchParams])
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -59,6 +145,22 @@ const Login = () => {
       setError('Impossible de demander la recuperation.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleOAuthStart = async (provider) => {
+    setOauthLoadingProvider(provider.id)
+    resetFeedback()
+
+    try {
+      const response = await beginOAuthLogin(
+        provider.id,
+        buildOAuthRedirectUri(provider.id),
+      )
+      window.location.assign(response.authorization_url)
+    } catch {
+      setError('Impossible de demarrer la connexion OAuth.')
+      setOauthLoadingProvider(null)
     }
   }
 
@@ -113,6 +215,27 @@ const Login = () => {
 
         {mode === 'login' && (
           <form onSubmit={handleSubmit} className="login-form">
+            {oauthProviders.length > 0 && (
+              <div className="login-oauth-section">
+                {oauthProviders.map((provider) => (
+                  <button
+                    key={provider.id}
+                    className="login-oauth-button"
+                    type="button"
+                    disabled={loading || Boolean(oauthLoadingProvider)}
+                    onClick={() => handleOAuthStart(provider)}
+                  >
+                    <span>{provider.label.slice(0, 1)}</span>
+                    {oauthLoadingProvider === provider.id
+                      ? 'Redirection...'
+                      : `Continuer avec ${provider.label}`}
+                  </button>
+                ))}
+                <div className="login-divider">
+                  <span>ou</span>
+                </div>
+              </div>
+            )}
             <label>
               Email
               <input
@@ -141,6 +264,16 @@ const Login = () => {
               Mot de passe oublie
             </button>
           </form>
+        )}
+
+        {mode === 'oauth' && (
+          <div className="login-form">
+            {loading && <div className="login-notice">Validation OAuth...</div>}
+            {error && <div className="login-error">{error}</div>}
+            <button className="login-link-button" type="button" onClick={showLogin}>
+              Retour a la connexion
+            </button>
+          </div>
         )}
 
         {mode === 'request' && (

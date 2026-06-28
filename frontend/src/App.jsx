@@ -61,6 +61,7 @@ const AppRoutes = () => {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={defaultPath} replace /> : <Login />} />
+      <Route path="/login/oauth/callback/:provider" element={<Login />} />
       <Route
         path="/"
         element={

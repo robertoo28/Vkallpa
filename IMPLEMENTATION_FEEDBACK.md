@@ -262,6 +262,22 @@ debugging notes.
 - Action next time: When Mongo/Docker is unavailable, use a short-lived mock API
   for protected frontend visual checks and stop the mock server after QA.
 
+### 2026-06-25 - OAuth login - Cypress context stubs
+- Context: A Login component test helper aliased default context stubs and then
+  individual tests overrode those stubs, so assertions watched stale aliases.
+- Feedback: Shared mount helpers should not alias default stubs that a test may
+  replace.
+- Action next time: Alias only the per-test stub being asserted, or have the
+  helper return its stubs explicitly.
+
+### 2026-06-27 - KAN-30 - ML pipeline fixtures
+- Context: The training-to-scoring regression needed new records after model
+  training and a deterministic anomaly pattern.
+- Feedback: Energy records can collide on timestamp/site uniqueness, and a
+  single extreme point may not be flagged by the trained Isolation Forest.
+- Action next time: Use distinct scoring timestamps and a clearly shifted
+  scoring run when validating the real trained model end-to-end.
+
 ### 2026-06-27 - KAN-35 - Demo seed performance
 - Context: The first demo dataset seeder reused the full Enedis mock sync path,
   which made a two-day mongomock regression slow because it exercised

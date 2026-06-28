@@ -739,6 +739,48 @@ button:disabled {
   cursor: pointer;
 }
 
+.login-oauth-section {
+  display: grid;
+  gap: 12px;
+}
+
+.login-oauth-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #d8e1e3 !important;
+  background: white !important;
+  color: var(--teal) !important;
+  font-weight: 700;
+}
+
+.login-oauth-button span {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 999px;
+  background: #f1f6ee;
+  color: var(--orange);
+}
+
+.login-divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  height: 1px;
+  content: '';
+  background: #d8e1e3;
+}
+
 .login-error {
   color: #c43d3d;
 }
