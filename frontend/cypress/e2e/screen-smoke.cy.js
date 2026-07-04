@@ -6,6 +6,7 @@ describe('implemented application screens', () => {
     cy.stubAzureDataSource()
     cy.stubAnomalies()
     cy.stubReports()
+    cy.stubPrediction()
     cy.stubAlerts()
   })
 
@@ -62,7 +63,7 @@ describe('implemented application screens', () => {
     open('/anomalies', 'Anomalies')
     open('/alerts', 'Reglas de alerta')
     open('/reports', 'Generador de reportes')
-    open('/prediction', 'Prediction')
+    open('/prediction', 'Pronostico energetico')
 
     open('/admin/users', 'Utilisateurs')
     open('/admin/companies', 'Tenants')

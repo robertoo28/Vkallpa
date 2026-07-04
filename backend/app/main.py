@@ -26,6 +26,7 @@ from .routers.ml import router as ml_router
 from .routers.monitoring import router as monitoring_router
 from .routers.notifications import router as notifications_router
 from .routers.placeholders import router as placeholders_router
+from .routers.prediction import router as prediction_router
 from .routers.profils import router as profils_router
 from .routers.puissance import router as puissance_router
 from .routers.reports import router as reports_router
@@ -109,6 +110,7 @@ protected_router.include_router(ia_router, tags=["ia"])
 protected_router.include_router(ml_router, tags=["ml"])
 protected_router.include_router(reports_router, tags=["reports"])
 protected_router.include_router(notifications_router, tags=["notifications"])
+protected_router.include_router(prediction_router, tags=["prediction"])
 protected_router.include_router(admin_router)
 protected_router.include_router(tenants_router)
 protected_router.include_router(users_router)
