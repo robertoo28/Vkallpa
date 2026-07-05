@@ -330,6 +330,124 @@ export const predictionForecastResponse = {
   },
 }
 
+export const meteoSummaryResponse = {
+  tenant_id: 'acme-energy',
+  location: {
+    site_id: 'building-a',
+    label: 'Campus A',
+    latitude: 43.599,
+    longitude: 1.441,
+    source: 'configured',
+  },
+  current: {
+    time: '2024-01-01T10:00',
+    temperature_c: 18.4,
+    humidity_pct: 72,
+    precipitation_mm: 0.2,
+    wind_speed_kmh: 14.5,
+    weather_code: 3,
+  },
+  hourly: [
+    {
+      time: '2024-01-01T10:00',
+      temperature_c: 18.4,
+      humidity_pct: 72,
+      precipitation_mm: 0.2,
+      wind_speed_kmh: 14.5,
+    },
+    {
+      time: '2024-01-01T11:00',
+      temperature_c: 19.1,
+      humidity_pct: 70,
+      precipitation_mm: 0,
+      wind_speed_kmh: 12.2,
+    },
+    {
+      time: '2024-01-02T10:00',
+      temperature_c: 17.8,
+      humidity_pct: 75,
+      precipitation_mm: 1.4,
+      wind_speed_kmh: 16.8,
+    },
+  ],
+  daily: [
+    {
+      date: '2024-01-01',
+      avg_temperature_c: 18.75,
+      min_temperature_c: 18.4,
+      max_temperature_c: 19.1,
+      precipitation_mm: 0.2,
+      max_wind_speed_kmh: 14.5,
+    },
+    {
+      date: '2024-01-02',
+      avg_temperature_c: 17.8,
+      min_temperature_c: 17.8,
+      max_temperature_c: 17.8,
+      precipitation_mm: 1.4,
+      max_wind_speed_kmh: 16.8,
+    },
+  ],
+  source: {
+    provider: 'Open-Meteo',
+    dataset: 'Forecast API',
+    url: 'https://api.open-meteo.com/v1/forecast',
+  },
+}
+
+export const carboneSummaryResponse = {
+  tenant_id: 'acme-energy',
+  filters: {
+    site_id: null,
+    date_from: '2024-01-01',
+    date_to: '2024-01-31',
+  },
+  period: {
+    start_date: '2024-01-01',
+    end_date: '2024-01-31',
+  },
+  totals: {
+    energy_kwh: 125000,
+    display_energy: 125000,
+    energy_unit: 'kWh',
+    carbon_kg_co2e: 31250,
+    carbon_tco2e: 31.25,
+    estimated_cost: 15000,
+    currency: 'USD',
+    building_count: 2,
+    site_count: 2,
+  },
+  emission_factor: {
+    kg_co2e_per_kwh: 0.25,
+    unit: 'kgCO2e/kWh',
+    source: 'tenant_config',
+    reference: 'ADEME Base Carbone / Base Empreinte',
+    url: 'https://data.ademe.fr/datasets/base-carboner',
+  },
+  sites: [
+    {
+      id: 'building-a',
+      label: 'Campus A',
+      energy_kwh: 76000,
+      share_of_total: 0.608,
+      carbon_kg_co2e: 19000,
+      carbon_tco2e: 19,
+    },
+    {
+      id: 'building-b',
+      label: 'Campus B',
+      energy_kwh: 49000,
+      share_of_total: 0.392,
+      carbon_kg_co2e: 12250,
+      carbon_tco2e: 12.25,
+    },
+  ],
+  source: {
+    energy: 'repository',
+    sites: 'repository',
+  },
+}
+
 export const alertRulesResponse = {
   tenant_id: 'acme-energy',
   items: [
@@ -854,6 +972,14 @@ Cypress.Commands.add('stubPrediction', (response = predictionForecastResponse) =
   cy.intercept('GET', '/api/v1/prediction/forecast*', response).as(
     'predictionForecast',
   )
+})
+
+Cypress.Commands.add('stubMeteo', (response = meteoSummaryResponse) => {
+  cy.intercept('GET', '/api/v1/meteo/summary*', response).as('meteoSummary')
+})
+
+Cypress.Commands.add('stubCarbone', (response = carboneSummaryResponse) => {
+  cy.intercept('GET', '/api/v1/carbone/summary*', response).as('carboneSummary')
 })
 
 Cypress.Commands.add('stubAlerts', (response = alertRulesResponse) => {

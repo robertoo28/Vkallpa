@@ -7,12 +7,14 @@ import Accueil from './pages/Accueil.jsx'
 import Alerts from './pages/Alerts.jsx'
 import Anomalies from './pages/Anomalies.jsx'
 import Batiments from './pages/Batiments.jsx'
+import Carbone from './pages/Carbone.jsx'
 import CompaniesAdmin from './pages/CompaniesAdmin.jsx'
 import ComparaisonPeriode from './pages/ComparaisonPeriode.jsx'
 import ComparaisonPuissance from './pages/ComparaisonPuissance.jsx'
 import DashboardMulti from './pages/DashboardMulti.jsx'
 import DataSourcesAdmin from './pages/DataSourcesAdmin.jsx'
 import Login from './pages/Login.jsx'
+import Meteo from './pages/Meteo.jsx'
 import Monitoring from './pages/Monitoring.jsx'
 import Nilm from './pages/Nilm.jsx'
 import Prediction from './pages/Prediction.jsx'
@@ -148,7 +150,7 @@ const AppRoutes = () => {
           path="meteo"
           element={
             <PrivateRoute moduleKey="meteo">
-              <Stub title="Meteo" />
+              <Meteo />
             </PrivateRoute>
           }
         />
@@ -156,7 +158,7 @@ const AppRoutes = () => {
           path="carbone"
           element={
             <PrivateRoute moduleKey="carbone">
-              <Stub title="Carbone" />
+              <Carbone />
             </PrivateRoute>
           }
         />
