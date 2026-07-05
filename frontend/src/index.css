@@ -1165,6 +1165,53 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.prediction-command-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.prediction-filters {
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) 150px auto;
+}
+
+.prediction-chart-panel {
+  min-width: 0;
+}
+
+.prediction-chart-panel .js-plotly-plot,
+.prediction-chart-panel .plot-container {
+  min-width: 0;
+}
+
+.prediction-kpi-grid .kpi {
+  min-height: 118px;
+}
+
+.prediction-model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.prediction-model-grid div {
+  display: grid;
+  gap: 6px;
+  min-height: 82px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.prediction-model-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.prediction-model-grid strong {
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+
 .alerts-command-panel {
   display: grid;
   gap: 18px;
@@ -1647,6 +1694,10 @@ button:disabled {
   }
 
   .reports-generator-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .prediction-filters {
     grid-template-columns: 1fr;
   }
 

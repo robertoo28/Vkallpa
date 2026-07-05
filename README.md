@@ -37,6 +37,16 @@ uv run uvicorn backend.app.main:app --reload
 
 Backend disponible en: `http://127.0.0.1:8000`
 
+### Prediction / Forecasting
+
+El backend expone `GET /api/v1/prediction/forecast` para generar un forecast
+energetico tenant-scoped desde la coleccion normalizada `energy_data`.
+El endpoint esta protegido por el modulo `prediction`, acepta `tenant_id`
+para `vkallpa_admin`, filtros opcionales `building_id` y `site_id`, y
+`horizon_hours` entre 1 y 168. La respuesta incluye serie historica horaria,
+serie forecast, metricas basicas de validacion y metadatos del modelo
+`random_forest_regressor`.
+
 ## 2) Frontend (React + Vite)
 
 ### Instalación
@@ -51,6 +61,10 @@ npm run dev
 ```
 
 Frontend disponible en: `http://127.0.0.1:5173`
+
+La ruta `/prediction` muestra el modulo funcional de forecasting energetico
+con selector de tenant para administradores Vkallpa, filtros de sitio/edificio,
+horizonte de prediccion, grafico historico vs forecast y KPIs del modelo.
 
 > Si quieres apuntar a otra URL del backend:
 > 
@@ -107,6 +121,12 @@ docker compose down
 GitHub Actions valida backend, frontend y builds Docker. En `main` publica:
 - `ghcr.io/robertoo28/testvkallpa-backend`
 - `ghcr.io/robertoo28/testvkallpa-frontend`
+
+## Pruebas relevantes
+
+- Backend: `uv run pytest backend/tests/test_prediction.py`
+- Frontend E2E: `cd frontend && npm run test:e2e`
+- Frontend component: `cd frontend && npm run test:component`
 
 ## Acceso
 - Frontend: `http://127.0.0.1:5173`

@@ -266,6 +266,70 @@ export const reportsResponse = {
   ],
 }
 
+export const predictionForecastResponse = {
+  tenant_id: 'acme-energy',
+  filters: {
+    building_id: null,
+    site_id: null,
+    horizon_hours: 24,
+  },
+  historical: [
+    { timestamp: '2024-01-01T00:00:00.000Z', energy_kwh: 24 },
+    { timestamp: '2024-01-01T01:00:00.000Z', energy_kwh: 26 },
+    { timestamp: '2024-01-01T02:00:00.000Z', energy_kwh: 25 },
+    { timestamp: '2024-01-01T03:00:00.000Z', energy_kwh: 23 },
+  ],
+  forecast: [
+    {
+      timestamp: '2024-01-01T04:00:00.000Z',
+      predicted_energy_kwh: 28,
+      lower_bound_kwh: 25,
+      upper_bound_kwh: 31,
+    },
+    {
+      timestamp: '2024-01-01T05:00:00.000Z',
+      predicted_energy_kwh: 30,
+      lower_bound_kwh: 27,
+      upper_bound_kwh: 33,
+    },
+    {
+      timestamp: '2024-01-01T06:00:00.000Z',
+      predicted_energy_kwh: 34,
+      lower_bound_kwh: 30,
+      upper_bound_kwh: 38,
+    },
+  ],
+  metrics: {
+    mae_kwh: 2.4,
+    rmse_kwh: 3.1,
+    mape_pct: 7.8,
+    validation_points: 12,
+    historical_points: 96,
+  },
+  model_metadata: {
+    model_type: 'random_forest_regressor',
+    model_version: 1,
+    trained_at: '2024-01-02T00:00:00.000Z',
+    interval: '1h',
+    feature_columns: [
+      'hour',
+      'day_of_week',
+      'month',
+      'is_weekend',
+      'lag_1',
+      'lag_24',
+      'rolling_6_mean',
+      'rolling_24_mean',
+    ],
+    training_points: 96,
+    raw_record_count: 192,
+    building_count: 2,
+    site_count: 2,
+    training_start: '2024-01-01T00:00:00.000Z',
+    training_end: '2024-01-04T23:00:00.000Z',
+  },
+}
+
 export const alertRulesResponse = {
   tenant_id: 'acme-energy',
   items: [
@@ -784,6 +848,12 @@ Cypress.Commands.add('stubAnomalies', (response = anomaliesResponse) => {
 
 Cypress.Commands.add('stubReports', (response = reportsResponse) => {
   cy.intercept('GET', '/api/v1/reports*', response).as('reports')
+})
+
+Cypress.Commands.add('stubPrediction', (response = predictionForecastResponse) => {
+  cy.intercept('GET', '/api/v1/prediction/forecast*', response).as(
+    'predictionForecast',
+  )
 })
 
 Cypress.Commands.add('stubAlerts', (response = alertRulesResponse) => {

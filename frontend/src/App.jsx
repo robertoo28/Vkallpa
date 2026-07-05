@@ -15,6 +15,7 @@ import DataSourcesAdmin from './pages/DataSourcesAdmin.jsx'
 import Login from './pages/Login.jsx'
 import Monitoring from './pages/Monitoring.jsx'
 import Nilm from './pages/Nilm.jsx'
+import Prediction from './pages/Prediction.jsx'
 import Profils from './pages/Profils.jsx'
 import Puissance from './pages/Puissance.jsx'
 import Reports from './pages/Reports.jsx'
@@ -203,7 +204,7 @@ const AppRoutes = () => {
           path="prediction"
           element={
             <PrivateRoute moduleKey="prediction">
-              <Stub title="Prediction" />
+              <Prediction />
             </PrivateRoute>
           }
         />
