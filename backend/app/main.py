@@ -19,9 +19,11 @@ from .routers.alerts import router as alerts_router
 from .routers.analytics import router as analytics_router
 from .routers.anomalies import router as anomalies_router
 from .routers.buildings import router as buildings_router
+from .routers.carbone import router as carbone_router
 from .routers.dashboard_multi import router as dashboard_multi_router
 from .routers.health import router as health_router
 from .routers.ia import router as ia_router
+from .routers.meteo import router as meteo_router
 from .routers.ml import router as ml_router
 from .routers.monitoring import router as monitoring_router
 from .routers.notifications import router as notifications_router
@@ -101,7 +103,9 @@ protected_router.include_router(accueil_router, tags=["accueil"])
 protected_router.include_router(alerts_router, tags=["alerts"])
 protected_router.include_router(anomalies_router, tags=["anomalies"])
 protected_router.include_router(analytics_router, tags=["analytics"])
+protected_router.include_router(carbone_router, tags=["carbone"])
 protected_router.include_router(dashboard_multi_router, tags=["dashboard-multi"])
+protected_router.include_router(meteo_router, tags=["meteo"])
 protected_router.include_router(monitoring_router, tags=["monitoring"])
 protected_router.include_router(profils_router, tags=["profils"])
 protected_router.include_router(puissance_router, tags=["puissance"])

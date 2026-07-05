@@ -47,6 +47,20 @@ para `vkallpa_admin`, filtros opcionales `building_id` y `site_id`, y
 serie forecast, metricas basicas de validacion y metadatos del modelo
 `random_forest_regressor`.
 
+### Meteo y Carbone
+
+El backend expone `GET /api/v1/meteo/summary` para consultar clima actual y
+prevision horaria desde Open-Meteo Forecast API. El endpoint esta protegido por
+el modulo `meteo`, acepta `tenant_id` para `vkallpa_admin` y `site_id` opcional.
+Las coordenadas se resuelven desde los sitios energeticos del tenant y caen a
+una ubicacion base cuando no hay coordenadas disponibles.
+
+El backend expone `GET /api/v1/carbone/summary` para calcular huella de carbono
+tenant-scoped desde consumo electrico verificado. El endpoint esta protegido por
+el modulo `carbone`, acepta `tenant_id`, `site_id`, `date_from` y `date_to`, y
+usa el factor `carbon_factor_kg_per_kwh` configurado para el tenant con
+trazabilidad a ADEME Base Carbone / Base Empreinte.
+
 ## 2) Frontend (React + Vite)
 
 ### Instalación
@@ -65,6 +79,10 @@ Frontend disponible en: `http://127.0.0.1:5173`
 La ruta `/prediction` muestra el modulo funcional de forecasting energetico
 con selector de tenant para administradores Vkallpa, filtros de sitio/edificio,
 horizonte de prediccion, grafico historico vs forecast y KPIs del modelo.
+
+Las rutas `/meteo` y `/carbone` muestran los modulos funcionales para clima
+operativo y contabilidad de carbono, con selector de tenant para administradores,
+filtros de edificio/sitio, KPIs y graficos de resumen.
 
 > Si quieres apuntar a otra URL del backend:
 > 
@@ -124,7 +142,7 @@ GitHub Actions valida backend, frontend y builds Docker. En `main` publica:
 
 ## Pruebas relevantes
 
-- Backend: `uv run pytest backend/tests/test_prediction.py`
+- Backend: `uv run pytest`
 - Frontend E2E: `cd frontend && npm run test:e2e`
 - Frontend component: `cd frontend && npm run test:component`
 

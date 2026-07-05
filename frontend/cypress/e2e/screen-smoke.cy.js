@@ -7,6 +7,8 @@ describe('implemented application screens', () => {
     cy.stubAnomalies()
     cy.stubReports()
     cy.stubPrediction()
+    cy.stubMeteo()
+    cy.stubCarbone()
     cy.stubAlerts()
   })
 
@@ -56,8 +58,8 @@ describe('implemented application screens', () => {
     cy.contains('button', 'Lancer la simulation').click()
     cy.contains('Consommation totale').should('be.visible')
 
-    open('/meteo', 'Meteo')
-    open('/carbone', 'Carbone')
+    open('/meteo', 'Meteo energetica')
+    open('/carbone', 'Carbone energetico')
     open('/autoconsommation', 'Autoconsommation')
     open('/changepoints', 'Changepoints')
     open('/anomalies', 'Anomalies')

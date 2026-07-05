@@ -1212,6 +1212,66 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.module-command-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.module-filters {
+  grid-template-columns: minmax(220px, 1fr) auto;
+}
+
+.carbone-filters {
+  grid-template-columns: minmax(180px, 1fr) 150px 150px auto;
+}
+
+.module-chart-panel {
+  min-width: 0;
+}
+
+.module-chart-panel .js-plotly-plot,
+.module-chart-panel .plot-container {
+  min-width: 0;
+}
+
+.module-kpi-grid .kpi {
+  min-height: 118px;
+}
+
+.module-table {
+  display: grid;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.module-table-row {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1.2fr)
+    minmax(110px, 0.8fr)
+    minmax(110px, 0.8fr)
+    minmax(110px, 0.8fr)
+    minmax(110px, 0.8fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 680px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.module-table-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.module-table-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 .alerts-command-panel {
   display: grid;
   gap: 18px;
@@ -1698,6 +1758,11 @@ button:disabled {
   }
 
   .prediction-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .module-filters,
+  .carbone-filters {
     grid-template-columns: 1fr;
   }
 
