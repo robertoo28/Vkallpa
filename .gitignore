@@ -1,19 +1,57 @@
-__pycache__
-config*.json
-*.env
-.env
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.coverage
+htmlcov/
 .venv/
 venv/
+
+# JavaScript and frontend build artifacts
 node_modules/
 dist/
 build/
-.pytest_cache/
-.ruff_cache/
-*.py[cod]
+.vite/
+coverage/
+frontend/cypress/downloads/
+frontend/cypress/screenshots/
+frontend/cypress/videos/
+
+# Environment and local configuration
+.env
+*.env
+config*.json
+
+# Logs and temporary operating-system files
 *.log
-backend/logs/
-frontend/dist/
-frontend/node_modules/
-backend/.venv/
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# IDE configuration
+.idea/
+.vscode/
+
+# Local generative-AI assistant configuration and instructions
+.agents/
+.claude/
+.codex/
+.codex_tmp/
+.continue/
+.cursor/
+.windsurf/
+.aider*
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+IMPLEMENTATION_FEEDBACK.md
+copilot-instructions.md
+
+# Local documentation and generated outputs
 Documentation/
 documentation/
+outputs/
