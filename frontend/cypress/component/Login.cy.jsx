@@ -39,8 +39,14 @@ describe('Login', () => {
   it('submits credentials through the auth context', () => {
     mountLogin()
 
-    cy.contains('label', 'Email').find('input').clear().type('user@acme.test')
-    cy.contains('label', 'Mot de passe').find('input').clear().type('secret123')
+    cy.contains('label', 'Email')
+      .find('input')
+      .should('have.value', '')
+      .type('user@acme.test')
+    cy.contains('label', 'Mot de passe')
+      .find('input')
+      .should('have.value', '')
+      .type('secret123')
     cy.contains('button', 'Se connecter').click()
 
     cy.get('@login').should('have.been.calledWith', 'user@acme.test', 'secret123')

@@ -1,7 +1,15 @@
-import { adminUser } from '../support/commands.js'
+import {
+  adminUser,
+  notificationSummaryResponse,
+} from '../support/commands.js'
 
 describe('Enedis Accueil hierarchy', () => {
   it('shows generated Enedis submeters under the parent building', () => {
+    cy.intercept(
+      'GET',
+      '/api/v1/notifications/summary*',
+      notificationSummaryResponse,
+    ).as('notificationSummary')
     cy.intercept('GET', '/api/v1/accueil/summary', {
       body: {
         total_annual_kwh: 12000,
