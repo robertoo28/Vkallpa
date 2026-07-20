@@ -16,7 +16,10 @@ from backend.app.core.mongo import (
     initialize_database,
     reset_database_state,
     set_test_database,
+    sync_bootstrap_admin,
 )
+from backend.app.core.security import hash_password, verify_password
+from backend.app.core.settings import settings
 from backend.app.services.demo_dataset import seed_demo_dataset
 
 
@@ -54,3 +57,39 @@ def test_seed_demo_dataset_creates_idempotent_demo_records(
     assert (
         get_anomalies_collection().count_documents({"model_type": "demo_marker"}) == 4
     )
+
+
+def test_seed_demo_dataset_data_only_does_not_create_demo_users(
+    demo_database: Database,
+) -> None:
+    summary = seed_demo_dataset(
+        date(2024, 1, 1),
+        date(2024, 1, 2),
+        include_users=False,
+    )
+
+    assert summary["users_seeded"] is False
+    assert get_users_collection().count_documents({"deleted_at": None}) == 1
+    assert all("password" not in tenant for tenant in summary["tenants"])
+    assert get_companies_collection().count_documents({}) == 2
+    assert get_energy_data_collection().count_documents({}) > 0
+
+
+def test_sync_bootstrap_admin_rotates_existing_password(
+    demo_database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rotated_password = "rotated-test-password"
+    monkeypatch.setattr(
+        settings,
+        "bootstrap_admin_password_hash",
+        hash_password(rotated_password),
+    )
+
+    sync_bootstrap_admin()
+
+    users = get_users_collection()
+    admin = users.find_one({"username": settings.bootstrap_admin_username})
+    assert admin is not None
+    assert verify_password(rotated_password, admin["password_hash"])
+    assert users.count_documents({"deleted_at": None}) == 1

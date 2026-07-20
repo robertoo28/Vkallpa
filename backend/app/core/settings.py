@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import List
+from typing import Annotated, Any, List
 
 from dotenv import load_dotenv
-from pydantic import AliasChoices, Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AliasChoices, Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _root_env = Path(__file__).resolve().parents[3] / ".env"
 _backend_env = Path(__file__).resolve().parents[1] / ".env"
@@ -210,7 +211,31 @@ class Settings(BaseSettings):
         ),
     )
     jwt_algorithm: str = "HS256"
-    cors_allow_origins: List[str] = ["*"]
+    cors_allow_origins: Annotated[List[str], NoDecode] = Field(
+        default_factory=lambda: ["*"],
+        validation_alias=AliasChoices(
+            "CORS_ALLOW_ORIGINS",
+            "cors_allow_origins",
+        ),
+    )
+
+    @field_validator("cors_allow_origins", mode="before")
+    @classmethod
+    def parse_cors_allow_origins(cls, value: Any) -> list[str] | Any:
+        """Accept JSON or comma-separated origins from environment variables."""
+        if not isinstance(value, str):
+            return value
+
+        stripped = value.strip()
+        if not stripped:
+            return []
+        if stripped.startswith("["):
+            parsed = json.loads(stripped)
+            if not isinstance(parsed, list):
+                raise ValueError("CORS_ALLOW_ORIGINS must be a list")
+            return [str(origin).strip() for origin in parsed if str(origin).strip()]
+
+        return [origin.strip() for origin in stripped.split(",") if origin.strip()]
 
     model_config = SettingsConfigDict(
         env_file=None,

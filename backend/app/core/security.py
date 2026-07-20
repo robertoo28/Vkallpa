@@ -35,6 +35,8 @@ def ensure_password_hash(password_or_hash: str) -> str:
         return hash_password(password_or_hash.split("plain:", 1)[1])
     if password_or_hash.startswith("$2"):
         return password_or_hash
+    if pwd_context.identify(password_or_hash) is not None:
+        return password_or_hash
     return hash_password(password_or_hash)
 
 

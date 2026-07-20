@@ -287,10 +287,18 @@ def initialize_database() -> None:
     )
 
     if users.count_documents({"deleted_at": None}) == 0:
-        now = _utcnow()
-        users.insert_one(
-            {
-                "username": settings.bootstrap_admin_username,
+        sync_bootstrap_admin()
+
+    _initialized = True
+
+
+def sync_bootstrap_admin() -> None:
+    """Upsert the configured bootstrap administrator and current password hash."""
+    now = _utcnow()
+    get_users_collection().update_one(
+        {"username": settings.bootstrap_admin_username},
+        {
+            "$set": {
                 "full_name": "Bootstrap Admin",
                 "password_hash": ensure_password_hash(
                     settings.bootstrap_admin_password_hash
@@ -300,14 +308,16 @@ def initialize_database() -> None:
                 "company_id": None,
                 "module_permissions": VKALLPA_ADMIN_MODULE_KEYS,
                 "allowed_building_ids": [],
-                "created_by_user_id": None,
-                "created_at": now,
                 "updated_at": now,
                 "deleted_at": None,
-            }
-        )
-
-    _initialized = True
+            },
+            "$setOnInsert": {
+                "created_by_user_id": None,
+                "created_at": now,
+            },
+        },
+        upsert=True,
+    )
 
 
 def close_database() -> None:

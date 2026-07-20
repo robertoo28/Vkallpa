@@ -288,3 +288,36 @@ debugging notes.
 - Action next time: Generate high-volume demo records through a dedicated
   idempotent seeder, and keep production sync coverage on narrow regression
   scenarios.
+
+### 2026-07-19 - Azure deployment - Provider registration polling
+- Context: `az provider register --wait` continued waiting after DocumentDB was
+  already reported as registered, delaying the first subscription deployment.
+- Feedback: Sequential CLI waits make first-time Azure setup slow and opaque.
+- Action next time: Start required provider registrations together, poll their
+  registration states with an explicit deadline, and continue only when all are
+  registered.
+
+### 2026-07-19 - Azure deployment - Secret arguments on Windows
+- Context: The Windows `az.cmd` launcher reparsed an in-memory MongoDB URI at
+  ampersands while saving it to Key Vault, which exposed partial CLI output and
+  returned a failure after creating the secret.
+- Feedback: Secret-bearing arguments must bypass command-shell launchers that
+  can reinterpret URI metacharacters.
+- Action next time: Invoke Azure CLI through its bundled Python executable,
+  suppress successful command output, and rotate any value that reaches logs.
+
+### 2026-07-19 - Azure deployment - Rotated bootstrap credentials
+- Context: An idempotent deployment generated a new temporary password, but
+  database initialization preserved the existing administrator's old hash.
+- Feedback: Rotating a secret store value does not synchronize dependent data,
+  and App Service may temporarily cache an older Key Vault reference version.
+- Action next time: Upsert the sole bootstrap administrator during controlled
+  seeding and explicitly refresh App Service Key Vault references after writes.
+
+### 2026-07-19 - Azure deployment - Complete App Service settings
+- Context: A later backend Bicep deployment replaced App Service settings that
+  the frontend deployment had added for private Blob access.
+- Feedback: App Service `appSettings` are declarative as a complete collection,
+  so split deployments can accidentally remove each other's keys.
+- Action next time: Declare shared runtime settings in every template that owns
+  the App Service and verify required setting names after each redeployment.

@@ -167,18 +167,24 @@ DEMO_TENANTS: tuple[DemoTenantSpec, ...] = (
 def seed_demo_dataset(
     start_date: date = DEMO_START_DATE,
     end_date: date = DEMO_END_DATE,
+    *,
+    include_users: bool = True,
 ) -> dict[str, Any]:
-    """Seed the demo tenants, users, energy records, and anomaly markers."""
+    """Seed demo data, optionally omitting accounts with shared credentials."""
     if end_date < start_date:
         raise ValueError("end_date must be greater than or equal to start_date")
 
-    summaries = [_seed_tenant(tenant, start_date, end_date) for tenant in DEMO_TENANTS]
+    summaries = [
+        _seed_tenant(tenant, start_date, end_date, include_users=include_users)
+        for tenant in DEMO_TENANTS
+    ]
     return {
         "tenant_count": len(summaries),
         "site_count": sum(item["site_count"] for item in summaries),
         "period_start": start_date.isoformat(),
         "period_end": end_date.isoformat(),
         "anomaly_count": sum(item["anomaly_count"] for item in summaries),
+        "users_seeded": include_users,
         "tenants": summaries,
     }
 
@@ -191,9 +197,12 @@ def _seed_tenant(
     tenant: DemoTenantSpec,
     start_date: date,
     end_date: date,
+    *,
+    include_users: bool,
 ) -> dict[str, Any]:
     company_id = _upsert_company(tenant)
-    _upsert_users(tenant, company_id)
+    if include_users:
+        _upsert_users(tenant, company_id)
     _upsert_data_source(tenant)
     upsert_usage_points(
         tenant.tenant_id,
@@ -205,17 +214,23 @@ def _seed_tenant(
     record_count = get_energy_data_collection().count_documents(
         {"tenant_id": tenant.tenant_id, "source": ENEDIS_SOURCE_TYPE}
     )
-    return {
+    summary = {
         "tenant_id": tenant.tenant_id,
         "name": tenant.name,
         "site_count": len(tenant.sites),
         "records_available": record_count,
         "records_loaded": records_loaded,
         "anomaly_count": anomaly_count,
-        "admin_username": tenant.admin_username,
-        "analyst_username": tenant.analyst_username,
-        "password": DEMO_PASSWORD,
     }
+    if include_users:
+        summary.update(
+            {
+                "admin_username": tenant.admin_username,
+                "analyst_username": tenant.analyst_username,
+                "password": DEMO_PASSWORD,
+            }
+        )
+    return summary
 
 
 def _upsert_company(tenant: DemoTenantSpec) -> ObjectId:
