@@ -2,6 +2,7 @@ import {
   adminUser,
   buildingsResponse,
   loginResponse,
+  notificationSummaryResponse,
   tenantsResponse,
 } from '../support/commands.js'
 
@@ -22,6 +23,11 @@ describe('OAuth login flow', () => {
     cy.intercept('GET', '/api/v1/auth/me', adminUser).as('me')
     cy.intercept('GET', '/api/v1/tenants', tenantsResponse).as('tenants')
     cy.intercept('GET', '/api/v1/buildings', buildingsResponse).as('buildings')
+    cy.intercept(
+      'GET',
+      '/api/v1/notifications/summary*',
+      notificationSummaryResponse,
+    ).as('notificationSummary')
   })
 
   it('exchanges an OAuth callback and opens the default protected route', () => {

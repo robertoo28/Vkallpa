@@ -5,6 +5,7 @@ import {
   clone,
   companyAdminUserItem,
   companyUserItem,
+  notificationSummaryResponse,
   tenantAcme,
   usersResponse,
 } from '../support/commands.js'
@@ -23,6 +24,11 @@ describe('user lifecycle and permission flows', () => {
     cy.intercept('GET', '/api/v1/admin/companies', { items: [tenantAcme] }).as(
       'companies',
     )
+    cy.intercept(
+      'GET',
+      '/api/v1/notifications/summary*',
+      notificationSummaryResponse,
+    ).as('notificationSummary')
   })
 
   it('creates a company admin with full permissions', () => {

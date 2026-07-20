@@ -288,3 +288,27 @@ debugging notes.
 - Action next time: Generate high-volume demo records through a dedicated
   idempotent seeder, and keep production sync coverage on narrow regression
   scenarios.
+
+### 2026-07-19 - Protected Cypress flows - Layout API fixtures
+- Context: Protected route tests reached their target screen, then the global
+  notification summary request returned 401 and cleared the mocked session.
+- Feedback: A protected-page fixture must cover APIs loaded by the shared
+  layout, not only the endpoint owned by the page under test.
+- Action next time: Stub the notification summary alongside auth/profile data
+  in protected E2E flows so unrelated layout requests cannot invalidate the
+  session.
+
+### 2026-07-19 - Azure deployment - Nginx variable proxy URI
+- Context: The Azure frontend used a variable host and a fixed URI in
+  `proxy_pass`, causing Nginx to discard request suffixes such as `readiness`.
+- Feedback: A variable-based upstream changes Nginx URI replacement semantics.
+- Action next time: Omit the URI from `proxy_pass` when the complete incoming
+  path must be forwarded, and verify multiple nested paths against the live
+  proxy.
+
+### 2026-07-19 - Azure deployment - Mobile shell acceptance
+- Context: The first Azure smoke test only asserted that the mobile page body
+  was visible while the desktop sidebar pushed main content off-screen.
+- Feedback: Visibility alone does not prove a responsive layout is usable.
+- Action next time: Assert the main region stays inside the viewport, check
+  document overflow, and visually inspect the deployed mobile breakpoint.

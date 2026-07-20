@@ -1,6 +1,7 @@
 import {
   buildingsResponse,
   clone,
+  notificationSummaryResponse,
   tenantAcme,
   tenantEnedis,
 } from '../support/commands.js'
@@ -11,6 +12,11 @@ const field = (label) =>
 describe('tenant lifecycle flows', () => {
   beforeEach(() => {
     cy.intercept('GET', '/api/v1/buildings', buildingsResponse).as('buildings')
+    cy.intercept(
+      'GET',
+      '/api/v1/notifications/summary*',
+      notificationSummaryResponse,
+    ).as('notificationSummary')
   })
 
   it('creates a tenant with an initial admin user', () => {

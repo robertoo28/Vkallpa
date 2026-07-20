@@ -27,8 +27,8 @@ const Login = () => {
   const [mode, setMode] = useState(
     callbackProvider ? 'oauth' : initialResetToken ? 'reset' : 'login',
   )
-  const [email, setEmail] = useState('admin')
-  const [password, setPassword] = useState('admin')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [resetToken, setResetToken] = useState(initialResetToken)
   const [resetPassword, setResetPassword] = useState('')
   const [resetPasswordConfirm, setResetPasswordConfirm] = useState('')
