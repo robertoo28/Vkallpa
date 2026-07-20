@@ -101,4 +101,53 @@ describe('alert rules', () => {
       cy.contains('Pausada').should('be.visible')
     })
   })
+
+  it('shows a live anomaly notification and marks it as read', () => {
+    let notification = clone(notificationsResponse.items[0])
+    let unreadCount = 1
+
+    cy.stubAdminCatalog()
+    cy.intercept('GET', '/api/v1/alerts*', alertRulesResponse).as('listAlerts')
+    cy.intercept('GET', '/api/v1/notifications/summary*', (req) => {
+      req.reply({ unread_count: unreadCount, total_count: 1 })
+    }).as('notificationSummary')
+    cy.intercept(
+      { method: 'GET', pathname: '/api/v1/notifications' },
+      (req) => {
+        req.reply({
+          body: {
+            items: [notification],
+            summary: { unread_count: unreadCount, total_count: 1 },
+          },
+        })
+      },
+    ).as('notifications')
+    cy.intercept('PATCH', '/api/v1/notifications/notification-1/read', (req) => {
+      notification = {
+        ...notification,
+        read_at: '2024-01-05T10:05:00.000Z',
+      }
+      unreadCount = 0
+      req.reply({ body: notification })
+    }).as('markNotificationRead')
+
+    cy.visitAuthenticated('/alerts')
+    cy.wait('@tenants')
+    cy.wait('@listAlerts')
+    cy.wait('@notifications')
+
+    cy.get('[data-testid="alert-notification-notification-1"]').within(() => {
+      cy.contains('Alerta V-Kallpa: Pico consumo campus').should('be.visible')
+      cy.contains('valor detectado 155.20').should('be.visible')
+      cy.contains('button', 'Marcar leida').click()
+    })
+    cy.wait('@markNotificationRead')
+      .its('response.body.read_at')
+      .should('eq', '2024-01-05T10:05:00.000Z')
+    cy.wait('@notifications')
+    cy.get('[data-testid="alert-notification-notification-1"]')
+      .should('not.have.class', 'unread')
+      .and('contain', 'Leida')
+    cy.contains('.alert-snapshot-grid div', 'No leidas').should('contain', '0')
+  })
 })

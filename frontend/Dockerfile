@@ -10,8 +10,10 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 
-ENV BACKEND_HOST=backend.invalid \
-    NGINX_ENVSUBST_FILTER=BACKEND_HOST
+ENV BACKEND_SCHEME=https \
+    BACKEND_HOST=backend.invalid \
+    BACKEND_PORT=443 \
+    NGINX_ENVSUBST_FILTER=BACKEND_
 
 COPY frontend/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -1,5 +1,24 @@
 # V-Kallpa (Backend + Frontend)
 
+## Presentación completa
+
+El entorno de defensa se prepara y verifica desde PowerShell con un comando:
+
+```powershell
+.\demo\demo.ps1 rehearse -OpenBrowser
+```
+
+Incluye datos reproducibles, validación funcional de los módulos, reportes
+locales, una anomalía ML en vivo, notificación dentro de la aplicación y correo
+capturado en Mailpit. Consulta el runbook completo en `demo/README.md`.
+
+Para preparar y verificar cualquier tenant creado desde la interfaz:
+
+```powershell
+.\demo\demo.ps1 tenant-flow -TenantId "mi-tenant" `
+  -CompanyUsername "admin@mi-tenant.local" -CompanyPassword "Demo2026!"
+```
+
 Esta guía te permite ejecutar **backend** y **frontend** desde una sola consola (dos procesos).
 
 ## Requisitos

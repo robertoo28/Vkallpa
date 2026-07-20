@@ -8,6 +8,7 @@ from ..auth.dependencies import (
     get_scoped_data_repository,
 )
 from ..auth.service import CurrentUserContext
+from ..core.mongo import get_enedis_usage_points_collection
 from ..services.dashboard_scope import resolve_dashboard_repository
 from ..services.data_repository import (
     AzureDataError,
@@ -15,6 +16,7 @@ from ..services.data_repository import (
     ScopedDataRepository,
 )
 from ..services.enedis_mock import EnedisMongoRepository
+from ..services.file_storage import get_local_storage_root
 
 router = APIRouter()
 
@@ -42,6 +44,9 @@ def list_buildings(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="Azure error"
         )
 
+    if get_local_storage_root() is not None and repo is default_repo:
+        return {"items": _list_local_building_items()}
+
     items = []
     is_enedis_repo = bool(getattr(repo, "is_enedis_repo", False))
     for name in blobs:
@@ -54,6 +59,20 @@ def list_buildings(
         items.append({"id": name, "label": label})
 
     return {"items": items}
+
+
+def _list_local_building_items() -> list[dict[str, str]]:
+    usage_points = get_enedis_usage_points_collection()
+    labels: dict[str, str] = {}
+    for point in usage_points.find({}, {"building_id": 1, "label": 1}):
+        building_id = str(point.get("building_id") or "").strip()
+        if not building_id:
+            continue
+        labels[building_id] = str(point.get("label") or building_id)
+    return [
+        {"id": building_id, "label": labels[building_id]}
+        for building_id in sorted(labels)
+    ]
 
 
 @router.get("/buildings/{blob_id:path}/range")

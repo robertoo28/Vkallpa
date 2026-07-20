@@ -90,11 +90,13 @@ describe('Login', () => {
     )
 
     cy.contains('button', 'Continuer avec Google').click()
-    cy.get('@beginOAuthLogin').should(
-      'have.been.calledWith',
-      'google',
-      'http://localhost:5173/login/oauth/callback/google',
-    )
+    cy.location('origin').then((origin) => {
+      cy.get('@beginOAuthLogin').should(
+        'have.been.calledWith',
+        'google',
+        `${origin}/login/oauth/callback/google`,
+      )
+    })
     cy.location('hash').should('eq', '#oauth-redirect')
   })
 

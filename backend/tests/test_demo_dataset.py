@@ -8,6 +8,7 @@ import pytest
 from pymongo.database import Database
 
 from backend.app.core.mongo import (
+    get_alert_rules_collection,
     get_anomalies_collection,
     get_companies_collection,
     get_enedis_usage_points_collection,
@@ -20,7 +21,7 @@ from backend.app.core.mongo import (
 )
 from backend.app.core.security import hash_password, verify_password
 from backend.app.core.settings import settings
-from backend.app.services.demo_dataset import seed_demo_dataset
+from backend.app.services.demo_dataset import reset_demo_dataset, seed_demo_dataset
 
 
 @pytest.fixture
@@ -73,6 +74,35 @@ def test_seed_demo_dataset_data_only_does_not_create_demo_users(
     assert all("password" not in tenant for tenant in summary["tenants"])
     assert get_companies_collection().count_documents({}) == 2
     assert get_energy_data_collection().count_documents({}) > 0
+
+
+def test_reset_demo_dataset_removes_only_demo_tenants(
+    demo_database: Database,
+) -> None:
+    """The explicit reset leaves non-demo tenant data untouched."""
+    seed_demo_dataset(date(2024, 1, 1), date(2024, 1, 2))
+    get_companies_collection().insert_one(
+        {
+            "tenant_id": "customer-production",
+            "slug": "customer-production",
+            "name": "Customer Production",
+        }
+    )
+    get_alert_rules_collection().insert_one(
+        {"tenant_id": "demo-andes-campus", "name": "Rehearsal alert"}
+    )
+
+    summary = reset_demo_dataset()
+
+    assert summary["companies"] == 2
+    assert summary["users"] == 4
+    assert summary["alert_rules"] == 1
+    assert get_companies_collection().count_documents({}) == 1
+    assert (
+        get_companies_collection().count_documents({"tenant_id": "customer-production"})
+        == 1
+    )
+    assert get_energy_data_collection().count_documents({}) == 0
 
 
 def test_sync_bootstrap_admin_rotates_existing_password(

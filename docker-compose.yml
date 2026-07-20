@@ -31,7 +31,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./config.dev.json:/app/config.dev.json:ro
+      - demo_storage:/app/.demo-storage
     environment:
       MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:-vkallpa}:${MONGO_ROOT_PASSWORD:-vkallpa_dev}@mongo:27017/?authSource=admin
       MONGO_DB_NAME: ${MONGO_DB_NAME:-vkallpa}
@@ -54,6 +54,7 @@ services:
       OAUTH_MICROSOFT_CLIENT_SECRET: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
       AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
       AZURE_STORAGE_CONTAINER_NAME: ${AZURE_STORAGE_CONTAINER_NAME:-}
+      VKALLPA_LOCAL_STORAGE_DIR: /app/.demo-storage
 
   frontend:
     build:
@@ -65,6 +66,11 @@ services:
       - backend
     ports:
       - "8080:80"
+    environment:
+      BACKEND_SCHEME: http
+      BACKEND_HOST: backend
+      BACKEND_PORT: 8000
 
 volumes:
+  demo_storage:
   mongo_data:

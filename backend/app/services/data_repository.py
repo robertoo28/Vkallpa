@@ -9,6 +9,7 @@ from cachetools import TTLCache
 
 from ..core.azure import AzureBlobClient
 from ..core.cache import make_ttl_cache
+from .file_storage import get_local_storage_root
 
 
 class AzureDataError(RuntimeError):
@@ -21,7 +22,7 @@ class BuildingAccessError(PermissionError):
 
 class DataRepository:
     def __init__(self, ttl_seconds: int = 600) -> None:
-        self._client = AzureBlobClient()
+        self._client: AzureBlobClient | None = None
         self._blob_cache: TTLCache = make_ttl_cache(maxsize=1, ttl_seconds=ttl_seconds)
         self._df_cache: TTLCache = make_ttl_cache(maxsize=128, ttl_seconds=ttl_seconds)
         self._range_cache: TTLCache = make_ttl_cache(
@@ -31,14 +32,22 @@ class DataRepository:
         self._inflight: dict[str, threading.Event] = {}
         self._download_semaphore = threading.Semaphore(2)
 
+    def _get_client(self) -> AzureBlobClient:
+        with self._lock:
+            if self._client is None:
+                self._client = AzureBlobClient()
+            return self._client
+
     def list_blobs(self) -> List[str]:
+        if get_local_storage_root() is not None:
+            return []
         with self._lock:
             if "blobs" in self._blob_cache:
                 return self._blob_cache["blobs"]
         try:
             for attempt in range(3):
                 try:
-                    container = self._client.get_container_client()
+                    container = self._get_client().get_container_client()
                     blobs = [b.name for b in container.list_blobs()]
                     with self._lock:
                         self._blob_cache["blobs"] = blobs
@@ -57,7 +66,7 @@ class DataRepository:
             for attempt in range(3):
                 try:
                     with self._download_semaphore:
-                        container = self._client.get_container_client()
+                        container = self._get_client().get_container_client()
                         blob_client = container.get_blob_client(blob_name)
                         return blob_client.download_blob().readall()
                 except Exception:
