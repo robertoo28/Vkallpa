@@ -664,7 +664,7 @@ const DashboardMulti = () => {
             </>
           ) : (
             <EmptyState
-              message="Configura sitios o ajusta los filtros para ver el mapa."
+              message="Configurez des sites ou ajustez les filtres pour afficher la carte."
               title="Aucun site disponible"
             />
           )}

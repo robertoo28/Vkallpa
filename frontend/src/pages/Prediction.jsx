@@ -7,11 +7,11 @@ import ChartSkeleton from '../components/ChartSkeleton.jsx'
 import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const horizonOptions = [
-  { value: '12', label: '12 horas' },
-  { value: '24', label: '24 horas' },
-  { value: '48', label: '48 horas' },
-  { value: '72', label: '72 horas' },
-  { value: '168', label: '7 dias' },
+  { value: '12', label: '12 heures' },
+  { value: '24', label: '24 heures' },
+  { value: '48', label: '48 heures' },
+  { value: '72', label: '72 heures' },
+  { value: '168', label: '7 jours' },
 ]
 
 const defaultFilters = {
@@ -111,7 +111,7 @@ const Prediction = () => {
     } catch {
       setForecastData(null)
       setError(
-        'No se pudo generar el forecast. Revisa datos historicos y filtros.',
+        "Impossible de générer les prévisions. Vérifiez l'historique et les filtres.",
       )
     } finally {
       setForecastLoading(false)
@@ -137,7 +137,7 @@ const Prediction = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -159,7 +159,7 @@ const Prediction = () => {
         setBuildings(response.items || [])
       } catch {
         setBuildings([])
-        setError('No se pudieron cargar los edificios.')
+        setError('Impossible de charger les bâtiments.')
       } finally {
         setBuildingsLoading(false)
       }
@@ -181,7 +181,7 @@ const Prediction = () => {
   }
 
   if (loading) {
-    return <LoadingState title="Cargando prediction" />
+    return <LoadingState title="Chargement des prévisions" />
   }
 
   return (
@@ -191,7 +191,7 @@ const Prediction = () => {
       <section className="panel prediction-command-panel">
         <div className="panel-header">
           <div>
-            <h3>Pronostico energetico</h3>
+            <h3>Prévisions énergétiques</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -214,7 +214,7 @@ const Prediction = () => {
 
         <div className="filters prediction-filters">
           <div>
-            <label>Edificio</label>
+            <label>Bâtiment</label>
             <select
               disabled={buildingsLoading}
               value={filters.building_id}
@@ -222,7 +222,7 @@ const Prediction = () => {
                 handleFilterChange('building_id', event.target.value)
               }
             >
-              <option value="">Todos</option>
+              <option value="">Tous</option>
               {buildings.map((building) => (
                 <option key={building.id} value={building.id}>
                   {building.label}
@@ -231,15 +231,15 @@ const Prediction = () => {
             </select>
           </div>
           <div>
-            <label>Sitio</label>
+            <label>Site</label>
             <input
-              placeholder="Opcional"
+              placeholder="Facultatif"
               value={filters.site_id}
               onChange={(event) => handleFilterChange('site_id', event.target.value)}
             />
           </div>
           <div>
-            <label>Horizonte</label>
+            <label>Horizon</label>
             <select
               value={filters.horizon_hours}
               onChange={(event) =>
@@ -259,29 +259,29 @@ const Prediction = () => {
             onClick={loadForecast}
             type="button"
           >
-            {forecastLoading ? 'Calculando' : 'Actualizar forecast'}
+            {forecastLoading ? 'Calcul' : 'Actualiser les prévisions'}
           </button>
         </div>
       </section>
 
       <section className="kpi-grid prediction-kpi-grid">
         <div className="kpi">
-          <p>Energia proyectada</p>
+          <p>Énergie prévue</p>
           <strong>{formatEnergy(nextTotal)}</strong>
-          <span className="kpi-meta">{filters.horizon_hours} horas</span>
+          <span className="kpi-meta">{filters.horizon_hours} heures</span>
         </div>
         <div className="kpi">
-          <p>Promedio previsto</p>
+          <p>Moyenne prévue</p>
           <strong>{formatEnergy(nextAverage)}</strong>
-          <span className="kpi-meta">por hora</span>
+          <span className="kpi-meta">par heure</span>
         </div>
         <div className="kpi">
-          <p>Pico previsto</p>
+          <p>Pic prévu</p>
           <strong>{formatEnergy(nextPeak)}</strong>
-          <span className="kpi-meta">maximo del horizonte</span>
+          <span className="kpi-meta">maximum sur l'horizon</span>
         </div>
         <div className="kpi">
-          <p>Error validacion</p>
+          <p>Erreur de validation</p>
           <strong>{formatPercent(forecastData?.metrics?.mape_pct)}</strong>
           <span className="kpi-meta">
             MAE {formatEnergy(forecastData?.metrics?.mae_kwh)}
@@ -292,29 +292,29 @@ const Prediction = () => {
       <section className="panel prediction-chart-panel">
         <div className="panel-header">
           <div>
-            <h3>Historico vs forecast</h3>
+            <h3>Historique et prévisions</h3>
             <p className="panel-subtitle">
               {forecastData
-                ? `${historicalItems.length} puntos historicos y ${forecastItems.length} previstos`
-                : 'Esperando datos de forecasting'}
+                ? `${historicalItems.length} points historiques et ${forecastItems.length} prévisions`
+                : 'En attente des données de prévision'}
             </p>
           </div>
           <span className={`status-pill ${forecastLoading ? 'warning' : 'active'}`}>
-            {forecastLoading ? 'Calculando' : 'ML activo'}
+            {forecastLoading ? 'Calcul' : 'ML actif'}
           </span>
         </div>
 
         {forecastLoading ? (
-          <ChartSkeleton height={430} label="Cargando forecast" />
+          <ChartSkeleton height={430} label="Chargement des prévisions" />
         ) : !forecastData ? (
           <EmptyState
             action={
               <button className="btn-secondary" onClick={loadForecast} type="button">
-                Reintentar
+                Réessayer
               </button>
             }
-            message="Sin una serie historica suficiente no se puede entrenar el modelo."
-            title="Sin forecast disponible"
+            message="Sans série historique suffisante, le modèle ne peut pas être entraîné."
+            title="Aucune prévision disponible"
           />
         ) : (
           <div data-testid="forecast-chart">
@@ -323,7 +323,7 @@ const Prediction = () => {
                 {
                   type: 'scatter',
                   mode: 'lines',
-                  name: 'Historico',
+                  name: 'Historique',
                   x: historicalItems.map((item) => item.timestamp),
                   y: historicalItems.map((item) => item.energy_kwh),
                   line: { color: '#0c323c', width: 2 },
@@ -331,7 +331,7 @@ const Prediction = () => {
                 {
                   type: 'scatter',
                   mode: 'lines',
-                  name: 'Limite superior',
+                  name: 'Limite supérieure',
                   x: forecastItems.map((item) => item.timestamp),
                   y: forecastItems.map((item) => item.upper_bound_kwh),
                   line: { width: 0 },
@@ -341,7 +341,7 @@ const Prediction = () => {
                 {
                   type: 'scatter',
                   mode: 'lines',
-                  name: 'Intervalo',
+                  name: 'Intervalle',
                   x: forecastItems.map((item) => item.timestamp),
                   y: forecastItems.map((item) => item.lower_bound_kwh),
                   fill: 'tonexty',
@@ -351,7 +351,7 @@ const Prediction = () => {
                 {
                   type: 'scatter',
                   mode: 'lines+markers',
-                  name: 'Forecast',
+                  name: 'Prévision',
                   x: forecastItems.map((item) => item.timestamp),
                   y: forecastItems.map((item) => item.predicted_energy_kwh),
                   line: { color: '#e18222', dash: 'dash', width: 3 },
@@ -364,7 +364,7 @@ const Prediction = () => {
                 paper_bgcolor: 'transparent',
                 plot_bgcolor: 'transparent',
                 font: { color: '#0c323c' },
-                xaxis: { title: 'Tiempo' },
+                xaxis: { title: 'Temps' },
                 yaxis: { title: 'kWh' },
                 legend: { orientation: 'h', y: 1.1 },
               }}
@@ -379,15 +379,15 @@ const Prediction = () => {
         <section className="panel">
           <div className="prediction-model-grid">
             <div>
-              <span>Modelo</span>
+              <span>Modèle</span>
               <strong>{forecastData.model_metadata.model_type}</strong>
             </div>
             <div>
-              <span>Entrenamiento</span>
+              <span>Entraînement</span>
               <strong>{forecastData.model_metadata.training_points}</strong>
             </div>
             <div>
-              <span>Rango historico</span>
+              <span>Période historique</span>
               <strong>
                 {formatDateTime(forecastData.model_metadata.training_start)}
                 {' - '}

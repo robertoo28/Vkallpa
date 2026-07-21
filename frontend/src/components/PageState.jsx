@@ -1,23 +1,23 @@
 const stateDefaults = {
   empty: {
-    label: 'Sin datos',
-    title: 'No hay informacion disponible',
+    label: 'Aucune donnée',
+    title: 'Aucune information disponible',
   },
   error: {
-    label: 'Error',
-    title: 'No se pudo completar la operacion',
+    label: 'Erreur',
+    title: "Impossible de terminer l'opération",
   },
   loading: {
-    label: 'Cargando',
-    title: 'Cargando informacion',
+    label: 'Chargement',
+    title: 'Chargement des informations',
   },
   success: {
-    label: 'Listo',
-    title: 'Operacion completada',
+    label: 'Terminé',
+    title: 'Opération terminée',
   },
   warning: {
-    label: 'Atencion',
-    title: 'Revisa esta informacion',
+    label: 'Attention',
+    title: 'Vérifiez ces informations',
   },
 }
 
@@ -57,12 +57,12 @@ const FeedbackMessage = ({ children, variant = 'error' }) => (
 const EmptyState = ({
   action = null,
   message = '',
-  title = 'No hay registros para mostrar',
+  title = 'Aucun élément à afficher',
 }) => (
   <PageState action={action} message={message} title={title} variant="empty" />
 )
 
-const LoadingState = ({ message = '', title = 'Cargando informacion' }) => (
+const LoadingState = ({ message = '', title = 'Chargement des informations' }) => (
   <PageState message={message} title={title} variant="loading" />
 )
 

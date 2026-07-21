@@ -43,19 +43,21 @@ describe('reports generator', () => {
     cy.wait('@tenants')
     cy.wait('@listReports')
 
-    cy.contains('Generador de reportes').should('be.visible')
+    cy.contains('Générateur de rapports').should('be.visible')
     cy.contains('vkallpa-acme-energy-detailed.xlsx').should('be.visible')
     cy.get('input[type="date"]').first().type('2024-01-01')
     cy.get('input[type="date"]').eq(1).type('2024-01-31')
 
-    cy.contains('button', 'Generar').click()
+    cy.contains('button', 'Générer').click()
     cy.wait('@createReport')
 
-    cy.contains('Reporte generado y guardado en el historial.').should('be.visible')
+    cy.contains("Rapport généré et enregistré dans l'historique.").should(
+      'be.visible',
+    )
     cy.get('[data-testid="report-row-report-2"]').within(() => {
       cy.contains('vkallpa-acme-energy-executive.pdf').should('be.visible')
       cy.contains('PDF').should('be.visible')
-      cy.contains('button', 'Descargar').click()
+      cy.contains('button', 'Télécharger').click()
     })
     cy.wait('@downloadReport')
   })

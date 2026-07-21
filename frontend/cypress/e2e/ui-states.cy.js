@@ -14,7 +14,7 @@ describe('shared UI states', () => {
 
     cy.get('.state-panel.empty')
       .should('be.visible')
-      .and('contain', 'Sin reportes generados')
+      .and('contain', 'Aucun rapport généré')
   })
 
   it('shows the shared error state when alerts cannot load', () => {
@@ -32,6 +32,6 @@ describe('shared UI states', () => {
 
     cy.get('.state-panel.error')
       .should('be.visible')
-      .and('contain', 'No se pudieron cargar las reglas de alerta.')
+      .and('contain', "Impossible de charger les règles d'alerte.")
   })
 })

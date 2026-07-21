@@ -5,9 +5,9 @@ import { useAuth } from '../auth/useAuth.js'
 import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const reportTypes = [
-  { value: 'executive', label: 'Ejecutivo' },
-  { value: 'detailed', label: 'Detallado' },
-  { value: 'compliance', label: 'Cumplimiento Normativo' },
+  { value: 'executive', label: 'Exécutif' },
+  { value: 'detailed', label: 'Détaillé' },
+  { value: 'compliance', label: 'Conformité réglementaire' },
 ]
 
 const reportFormats = [
@@ -16,10 +16,10 @@ const reportFormats = [
 ]
 
 const metricOptions = [
-  { value: 'consumption', label: 'Consumo' },
-  { value: 'cost', label: 'Costo' },
-  { value: 'carbon', label: 'Carbono' },
-  { value: 'anomalies', label: 'Anomalias' },
+  { value: 'consumption', label: 'Consommation' },
+  { value: 'cost', label: 'Coût' },
+  { value: 'carbon', label: 'Carbone' },
+  { value: 'anomalies', label: 'Anomalies' },
 ]
 
 const defaultForm = {
@@ -44,16 +44,16 @@ const buildReportsPath = (tenantId) => {
 }
 
 const formatDateTime = (value) => {
-  if (!value) return 'Sin fecha'
+  if (!value) return 'Date indisponible'
   const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return 'Sin fecha'
+  if (Number.isNaN(parsed.getTime())) return 'Date indisponible'
   return parsed.toLocaleString()
 }
 
 const formatPeriod = (period) => {
-  const start = period?.start_date || 'sin inicio'
-  const end = period?.end_date || 'sin fin'
-  return `${start} a ${end}`
+  const start = period?.start_date || 'début indisponible'
+  const end = period?.end_date || 'fin indisponible'
+  return `${start} à ${end}`
 }
 
 const formatFileSize = (value) => {
@@ -109,7 +109,7 @@ const Reports = () => {
       setReports(response.items || [])
     } catch {
       setReports([])
-      setError('No se pudo cargar el historial de reportes.')
+      setError("Impossible de charger l'historique des rapports.")
     } finally {
       setHistoryLoading(false)
     }
@@ -134,7 +134,7 @@ const Reports = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -189,9 +189,9 @@ const Reports = () => {
         body: JSON.stringify(payload),
       })
       setReports((current) => [response, ...current])
-      setNotice('Reporte generado y guardado en el historial.')
+      setNotice("Rapport généré et enregistré dans l'historique.")
     } catch {
-      setError('No se pudo generar el reporte.')
+      setError('Impossible de générer le rapport.')
     } finally {
       setGenerating(false)
     }
@@ -220,14 +220,14 @@ const Reports = () => {
       link.remove()
       window.URL.revokeObjectURL(url)
     } catch {
-      setError('No se pudo descargar el reporte.')
+      setError('Impossible de télécharger le rapport.')
     } finally {
       setDownloadingId(null)
     }
   }
 
   if (loading) {
-    return <LoadingState title="Cargando reportes" />
+    return <LoadingState title="Chargement des rapports" />
   }
 
   return (
@@ -238,7 +238,7 @@ const Reports = () => {
       <section className="panel reports-command-panel">
         <div className="panel-header">
           <div>
-            <h3>Generador de reportes</h3>
+            <h3>Générateur de rapports</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -261,7 +261,7 @@ const Reports = () => {
 
         <div className="reports-generator-grid">
           <div>
-            <label>Tipo</label>
+            <label>Type</label>
             <select
               value={form.report_type}
               onChange={(event) => handleFormChange('report_type', event.target.value)}
@@ -274,7 +274,7 @@ const Reports = () => {
             </select>
           </div>
           <div>
-            <label>Formato</label>
+            <label>Format</label>
             <select
               value={form.format}
               onChange={(event) => handleFormChange('format', event.target.value)}
@@ -287,7 +287,7 @@ const Reports = () => {
             </select>
           </div>
           <div>
-            <label>Desde</label>
+            <label>Du</label>
             <input
               type="date"
               value={form.date_from}
@@ -295,7 +295,7 @@ const Reports = () => {
             />
           </div>
           <div>
-            <label>Hasta</label>
+            <label>Au</label>
             <input
               type="date"
               value={form.date_to}
@@ -308,7 +308,7 @@ const Reports = () => {
             onClick={handleGenerate}
             type="button"
           >
-            {generating ? 'Generando' : 'Generar'}
+            {generating ? 'Génération' : 'Générer'}
           </button>
         </div>
 
@@ -329,20 +329,20 @@ const Reports = () => {
       <section className="panel">
         <div className="report-snapshot-grid">
           <div>
-            <span>Ultimo reporte</span>
+            <span>Dernier rapport</span>
             <strong>{latestReport ? typeLabels[latestReport.report_type] : '-'}</strong>
           </div>
           <div>
-            <span>Formato</span>
+            <span>Format</span>
             <strong>{latestReport ? formatLabels[latestReport.format] : '-'}</strong>
           </div>
           <div>
-            <span>Historial</span>
+            <span>Historique</span>
             <strong>{reports.length}</strong>
           </div>
           <div>
-            <span>Estado</span>
-            <strong>{historyLoading ? 'Cargando' : 'Listo'}</strong>
+            <span>État</span>
+            <strong>{historyLoading ? 'Chargement' : 'Prêt'}</strong>
           </div>
         </div>
       </section>
@@ -350,8 +350,8 @@ const Reports = () => {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3>Historial de reportes</h3>
-            <p className="panel-subtitle">{reports.length} archivos generados</p>
+            <h3>Historique des rapports</h3>
+            <p className="panel-subtitle">{reports.length} fichiers générés</p>
           </div>
           <button
             className="btn-secondary"
@@ -359,24 +359,24 @@ const Reports = () => {
             onClick={loadHistory}
             type="button"
           >
-            Actualizar
+            Actualiser
           </button>
         </div>
 
         <div className="report-history-table">
           <div className="report-history-row report-history-header">
-            <span>Archivo</span>
-            <span>Tipo</span>
-            <span>Periodo</span>
-            <span>Fecha</span>
-            <span>Tamano</span>
-            <span>Accion</span>
+            <span>Fichier</span>
+            <span>Type</span>
+            <span>Période</span>
+            <span>Date</span>
+            <span>Taille</span>
+            <span>Action</span>
           </div>
 
           {reports.length === 0 ? (
             <EmptyState
-              message="Genera un PDF o Excel para conservarlo en el historial del tenant."
-              title="Sin reportes generados"
+              message="Générez un PDF ou un fichier Excel pour le conserver dans l'historique du tenant."
+              title="Aucun rapport généré"
             />
           ) : (
             reports.map((report) => (
@@ -400,7 +400,9 @@ const Reports = () => {
                   onClick={() => handleDownload(report)}
                   type="button"
                 >
-                  {downloadingId === report.id ? 'Descargando' : 'Descargar'}
+                  {downloadingId === report.id
+                    ? 'Téléchargement'
+                    : 'Télécharger'}
                 </button>
               </div>
             ))

@@ -51,7 +51,7 @@ export const MENU = [
     items: [
       { label: 'Anomalies', path: '/anomalies', moduleKey: 'anomalies' },
       { label: 'Alertes', path: '/alerts', moduleKey: 'alerts' },
-      { label: 'Reportes', path: '/reports', moduleKey: 'reports' },
+      { label: 'Rapports', path: '/reports', moduleKey: 'reports' },
       { label: 'Prediction', path: '/prediction', moduleKey: 'prediction' },
       { label: 'NILM', path: '/nilm', moduleKey: 'nilm' },
     ],
