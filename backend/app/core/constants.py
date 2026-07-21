@@ -34,7 +34,7 @@ BUSINESS_MODULES = [
 ]
 
 ADMIN_MODULES = [
-    {"key": "admin-users", "label": "Utilisateurs"},
+    {"key": "admin-users", "label": "Utilitarios"},
     {"key": "admin-companies", "label": "Entreprises"},
     {"key": DATA_SOURCES_MODULE_KEY, "label": "Fuentes de datos"},
     {"key": TENANT_SETTINGS_MODULE_KEY, "label": "Configuration tenant"},

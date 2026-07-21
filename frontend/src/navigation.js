@@ -60,7 +60,7 @@ export const MENU = [
     name: 'Administration',
     icon: 'ADM',
     items: [
-      { label: 'Utilisateurs', path: '/admin/users', moduleKey: 'admin-users' },
+      { label: 'Utilitarios', path: '/admin/users', moduleKey: 'admin-users' },
       { label: 'Tenants', path: '/admin/companies', moduleKey: 'admin-companies' },
       {
         label: 'Configuration tenant',
