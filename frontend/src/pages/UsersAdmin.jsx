@@ -272,7 +272,7 @@ const UsersAdmin = () => {
           </div>
           {users.length === 0 ? (
             <EmptyState
-              message="Crea el primer usuario para este tenant."
+              message="Créez le premier utilisateur de ce tenant."
               title="Aucun utilisateur disponible"
             />
           ) : (

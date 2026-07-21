@@ -5,15 +5,15 @@ import { useAuth } from '../auth/useAuth.js'
 import { EmptyState, FeedbackMessage, LoadingState } from '../components/PageState.jsx'
 
 const conditionOptions = [
-  { value: 'consumption_threshold', label: 'Consumo superado' },
-  { value: 'cost_threshold', label: 'Costo superado' },
-  { value: 'anomaly_severity', label: 'Anomalia detectada' },
+  { value: 'consumption_threshold', label: 'Consommation dépassée' },
+  { value: 'cost_threshold', label: 'Coût dépassé' },
+  { value: 'anomaly_severity', label: 'Anomalie détectée' },
 ]
 
 const severityOptions = [
-  { value: 'high', label: 'Alta' },
-  { value: 'medium', label: 'Media o superior' },
-  { value: 'low', label: 'Cualquier severidad' },
+  { value: 'high', label: 'Élevée' },
+  { value: 'medium', label: 'Moyenne ou supérieure' },
+  { value: 'low', label: 'Toute gravité' },
 ]
 
 const channelOptions = [
@@ -51,9 +51,9 @@ const buildTenantPath = (basePath, tenantId) => {
 }
 
 const formatDateTime = (value) => {
-  if (!value) return 'Sin fecha'
+  if (!value) return 'Date indisponible'
   const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return 'Sin fecha'
+  if (Number.isNaN(parsed.getTime())) return 'Date indisponible'
   return parsed.toLocaleString()
 }
 
@@ -102,7 +102,7 @@ const Alerts = () => {
       setRules(response.items || [])
     } catch {
       setRules([])
-      setError('No se pudieron cargar las reglas de alerta.')
+      setError("Impossible de charger les règles d'alerte.")
     } finally {
       setRulesLoading(false)
     }
@@ -148,7 +148,7 @@ const Alerts = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -219,9 +219,9 @@ const Alerts = () => {
         ...defaultForm,
         recipients: current.recipients,
       }))
-      setNotice('Regla de alerta creada.')
+      setNotice("Règle d'alerte créée.")
     } catch {
-      setError('No se pudo guardar la regla de alerta.')
+      setError("Impossible d'enregistrer la règle d'alerte.")
     } finally {
       setSaving(false)
     }
@@ -240,9 +240,9 @@ const Alerts = () => {
       setRules((current) =>
         current.map((item) => (item.id === response.id ? response : item)),
       )
-      setNotice(response.active ? 'Regla activada.' : 'Regla pausada.')
+      setNotice(response.active ? 'Règle activée.' : 'Règle mise en pause.')
     } catch {
-      setError('No se pudo actualizar la regla.')
+      setError('Impossible de mettre à jour la règle.')
     } finally {
       setUpdatingId(null)
     }
@@ -259,14 +259,14 @@ const Alerts = () => {
       )
       await loadNotifications()
     } catch {
-      setError('No se pudo marcar la notificacion.')
+      setError('Impossible de marquer la notification comme lue.')
     } finally {
       setUpdatingId(null)
     }
   }
 
   if (loading) {
-    return <LoadingState title="Cargando reglas y notificaciones" />
+    return <LoadingState title="Chargement des règles et des notifications" />
   }
 
   return (
@@ -277,7 +277,7 @@ const Alerts = () => {
       <section className="panel alerts-command-panel">
         <div className="panel-header">
           <div>
-            <h3>Reglas de alerta</h3>
+            <h3>Règles d'alerte</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -300,15 +300,15 @@ const Alerts = () => {
 
         <div className="alerts-rule-form">
           <div>
-            <label>Nombre</label>
+            <label>Nom</label>
             <input
               value={form.name}
               onChange={(event) => handleFormChange('name', event.target.value)}
-              placeholder="Pico consumo campus"
+              placeholder="Pic de consommation du campus"
             />
           </div>
           <div>
-            <label>Condicion</label>
+            <label>Condition</label>
             <select
               value={form.condition_type}
               onChange={(event) =>
@@ -325,7 +325,7 @@ const Alerts = () => {
 
           {usesThreshold(form.condition_type) ? (
             <div>
-              <label>Umbral</label>
+              <label>Seuil</label>
               <input
                 min="0"
                 step="0.01"
@@ -338,7 +338,7 @@ const Alerts = () => {
             </div>
           ) : (
             <div>
-              <label>Severidad minima</label>
+              <label>Gravité minimale</label>
               <select
                 value={form.severity}
                 onChange={(event) =>
@@ -355,14 +355,14 @@ const Alerts = () => {
           )}
 
           <div className="alerts-recipients-field">
-            <label>Destinatarios</label>
+            <label>Destinataires</label>
             <textarea
               value={form.recipients}
               onChange={(event) =>
                 handleFormChange('recipients', event.target.value)
               }
               rows="3"
-              placeholder="operaciones@empresa.com, energia@empresa.com"
+              placeholder="operations@entreprise.com, energie@entreprise.com"
             />
           </div>
 
@@ -385,7 +385,7 @@ const Alerts = () => {
                 }
                 type="checkbox"
               />
-              <span>Activa</span>
+              <span>Active</span>
             </label>
           </div>
 
@@ -395,7 +395,7 @@ const Alerts = () => {
             onClick={handleCreateRule}
             type="button"
           >
-            {saving ? 'Guardando' : 'Crear regla'}
+            {saving ? 'Enregistrement' : 'Créer la règle'}
           </button>
         </div>
       </section>
@@ -403,20 +403,20 @@ const Alerts = () => {
       <section className="panel">
         <div className="alert-snapshot-grid">
           <div>
-            <span>Reglas activas</span>
+            <span>Règles actives</span>
             <strong>{rules.filter((rule) => rule.active).length}</strong>
           </div>
           <div>
-            <span>Total reglas</span>
+            <span>Total des règles</span>
             <strong>{rules.length}</strong>
           </div>
           <div>
-            <span>No leidas</span>
+            <span>Non lues</span>
             <strong>{notificationSummary.unread_count}</strong>
           </div>
           <div>
-            <span>Estado</span>
-            <strong>{rulesLoading ? 'Cargando' : 'Listo'}</strong>
+            <span>État</span>
+            <strong>{rulesLoading ? 'Chargement' : 'Prêt'}</strong>
           </div>
         </div>
       </section>
@@ -424,8 +424,8 @@ const Alerts = () => {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3>Reglas configuradas</h3>
-            <p className="panel-subtitle">{rules.length} reglas</p>
+            <h3>Règles configurées</h3>
+            <p className="panel-subtitle">{rules.length} règles</p>
           </div>
           <button
             className="btn-secondary"
@@ -433,25 +433,25 @@ const Alerts = () => {
             onClick={loadRules}
             type="button"
           >
-            Actualizar
+            Actualiser
           </button>
         </div>
 
         <div className="alerts-rule-table">
           <div className="alerts-rule-row alerts-rule-header">
-            <span>Regla</span>
-            <span>Condicion</span>
-            <span>Destino</span>
-            <span>Canales</span>
-            <span>Eventos</span>
-            <span>Estado</span>
-            <span>Accion</span>
+            <span>Règle</span>
+            <span>Condition</span>
+            <span>Destination</span>
+            <span>Canaux</span>
+            <span>Événements</span>
+            <span>État</span>
+            <span>Action</span>
           </div>
 
           {rules.length === 0 ? (
             <EmptyState
-              message="Crea una regla para activar alertas por consumo, costo o anomalias."
-              title="Sin reglas configuradas"
+              message="Créez une règle pour déclencher des alertes de consommation, de coût ou d'anomalie."
+              title="Aucune règle configurée"
             />
           ) : (
             rules.map((rule) => (
@@ -470,7 +470,7 @@ const Alerts = () => {
                 <span>{rule.channels.join(', ')}</span>
                 <span>{rule.trigger_count}</span>
                 <span className={`status-pill ${rule.active ? 'active' : 'inactive'}`}>
-                  {rule.active ? 'Activa' : 'Pausada'}
+                  {rule.active ? 'Active' : 'En pause'}
                 </span>
                 <button
                   className="btn-secondary small"
@@ -478,7 +478,7 @@ const Alerts = () => {
                   onClick={() => handleToggleRule(rule)}
                   type="button"
                 >
-                  {rule.active ? 'Pausar' : 'Activar'}
+                  {rule.active ? 'Mettre en pause' : 'Activer'}
                 </button>
               </div>
             ))
@@ -489,8 +489,10 @@ const Alerts = () => {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3>Notificaciones in-app</h3>
-            <p className="panel-subtitle">{notificationSummary.total_count} eventos</p>
+            <h3>Notifications dans l'application</h3>
+            <p className="panel-subtitle">
+              {notificationSummary.total_count} événements
+            </p>
           </div>
           <button
             className="btn-secondary"
@@ -498,15 +500,15 @@ const Alerts = () => {
             onClick={loadNotifications}
             type="button"
           >
-            Actualizar
+            Actualiser
           </button>
         </div>
 
         <div className="alerts-notification-list">
           {notifications.length === 0 ? (
             <EmptyState
-              message="Las alertas generaran eventos in-app cuando se cumplan sus condiciones."
-              title="Sin notificaciones"
+              message="Les alertes généreront des événements dans l'application lorsque leurs conditions seront remplies."
+              title="Aucune notification"
             />
           ) : (
             notifications.map((notification) => (
@@ -528,7 +530,7 @@ const Alerts = () => {
                   onClick={() => handleMarkRead(notification)}
                   type="button"
                 >
-                  {notification.read_at ? 'Leida' : 'Marcar leida'}
+                  {notification.read_at ? 'Lue' : 'Marquer comme lue'}
                 </button>
               </div>
             ))

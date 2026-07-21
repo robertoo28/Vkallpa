@@ -352,7 +352,7 @@ const Anomalies = () => {
 
           {items.length === 0 ? (
             <EmptyState
-              message="Ajusta los filtros o entrena el modelo si esperabas resultados."
+              message="Ajustez les filtres ou entraînez le modèle si vous attendiez des résultats."
               title="Aucune anomalie detectee"
             />
           ) : (

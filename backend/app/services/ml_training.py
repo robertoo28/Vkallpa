@@ -22,6 +22,7 @@ from ..core.azure import AzureBlobClient
 from ..core.mongo import get_audit_logs_collection, get_energy_data_collection
 from ..data_sources.service import resolve_tenant_id
 from .enedis_mock import LOAD_CURVE_MEASURE
+from .file_storage import LocalModelStorage, get_local_storage_root
 
 MODEL_TYPE = "isolation_forest"
 MODEL_VERSION = 1
@@ -127,6 +128,9 @@ def train_isolation_forest_model(
 
 def get_model_storage() -> ModelStorage:
     """Return the default storage adapter used for serialized ML models."""
+    local_root = get_local_storage_root()
+    if local_root is not None:
+        return LocalModelStorage(local_root)
     return AzureModelStorage()
 
 

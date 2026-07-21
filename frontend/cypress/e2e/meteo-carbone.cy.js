@@ -19,11 +19,11 @@ describe('meteo and carbone modules', () => {
       'acme-energy',
     )
 
-    cy.contains('Meteo energetica').should('be.visible')
+    cy.contains('Météo énergétique').should('be.visible')
     cy.contains('18.4 °C').should('be.visible')
     cy.get('[data-testid="meteo-chart"]').should('be.visible')
 
-    cy.contains('label', 'Edificio').parent().find('select').select('building-b')
+    cy.contains('label', 'Bâtiment').parent().find('select').select('building-b')
     cy.wait('@meteoSummary').its('request.query.site_id').should(
       'eq',
       'building-b',
@@ -45,13 +45,13 @@ describe('meteo and carbone modules', () => {
     cy.wait('@buildings')
     cy.wait('@carboneSummary')
 
-    cy.contains('Carbone energetico').should('be.visible')
+    cy.contains('Empreinte carbone énergétique').should('be.visible')
     cy.contains('31.25 tCO2e').should('be.visible')
     cy.get('[data-testid="carbone-chart"]').should('be.visible')
 
     cy.get('input[type="date"]').first().type('2024-01-01')
     cy.get('input[type="date"]').eq(1).type('2024-01-31')
-    cy.contains('button', 'Actualizar').click()
+    cy.contains('button', 'Actualiser').click()
 
     cy.wrap(null).should(() => {
       expect(

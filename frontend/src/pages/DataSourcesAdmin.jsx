@@ -493,7 +493,7 @@ const DataSourcesAdmin = () => {
                   >
                     <option value="connected">Connectee</option>
                     <option value="disconnected">Deconnectee</option>
-                    <option value="error">Error</option>
+                    <option value="error">Erreur</option>
                   </select>
                 </div>
               </>
@@ -531,7 +531,7 @@ const DataSourcesAdmin = () => {
             <div className="source-file-list">
               {files.length === 0 ? (
                 <EmptyState
-                  message="Revisa el contenedor o el prefijo configurado."
+                  message="Vérifiez le conteneur ou le préfixe configuré."
                   title="Aucun fichier disponible"
                 />
               ) : (
@@ -600,7 +600,7 @@ const DataSourcesAdmin = () => {
               </div>
               {syncHistory.length === 0 ? (
                 <EmptyState
-                  message="Ejecuta una sincronizacion para registrar el primer lote."
+                  message="Lancez une synchronisation pour enregistrer le premier lot."
                   title="Aucune synchronisation"
                 />
               ) : (
@@ -769,7 +769,7 @@ const DataSourcesAdmin = () => {
           <div className="panel-header">
             <div>
               <h3>Mapping des champs</h3>
-              <p className="panel-subtitle">CSV y Excel</p>
+              <p className="panel-subtitle">CSV et Excel</p>
             </div>
           </div>
 

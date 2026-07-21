@@ -18,11 +18,18 @@ from ..core.constants import (
     USER_STATUS_ACTIVE,
 )
 from ..core.mongo import (
+    get_alert_rules_collection,
     get_anomalies_collection,
+    get_audit_logs_collection,
     get_companies_collection,
     get_data_sources_collection,
+    get_email_outbox_collection,
+    get_enedis_authorizations_collection,
     get_energy_data_collection,
     get_ingestion_runs_collection,
+    get_notifications_collection,
+    get_password_reset_tokens_collection,
+    get_reports_collection,
     get_users_collection,
     serialize_mongo_id,
 )
@@ -187,6 +194,67 @@ def seed_demo_dataset(
         "users_seeded": include_users,
         "tenants": summaries,
     }
+
+
+def reset_demo_dataset() -> dict[str, int]:
+    """Delete only the deterministic demo tenants and their related records."""
+    tenant_ids = [tenant.tenant_id for tenant in DEMO_TENANTS]
+    companies = get_companies_collection()
+    company_ids = [
+        company["_id"]
+        for company in companies.find(
+            {"tenant_id": {"$in": tenant_ids}},
+            {"_id": 1},
+        )
+    ]
+    users = get_users_collection()
+    user_ids = [
+        user["_id"]
+        for user in users.find(
+            {"company_id": {"$in": company_ids}},
+            {"_id": 1},
+        )
+    ]
+    deleted = {
+        "anomalies": get_anomalies_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "alert_rules": get_alert_rules_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "audit_logs": get_audit_logs_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "data_sources": get_data_sources_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "email_outbox": get_email_outbox_collection()
+        .delete_many({"metadata.tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "enedis_authorizations": get_enedis_authorizations_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "energy_data": get_energy_data_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "ingestion_runs": get_ingestion_runs_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "notifications": get_notifications_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "password_reset_tokens": get_password_reset_tokens_collection()
+        .delete_many({"user_id": {"$in": user_ids}})
+        .deleted_count,
+        "reports": get_reports_collection()
+        .delete_many({"tenant_id": {"$in": tenant_ids}})
+        .deleted_count,
+        "users": users.delete_many({"company_id": {"$in": company_ids}}).deleted_count,
+        "companies": companies.delete_many(
+            {"tenant_id": {"$in": tenant_ids}}
+        ).deleted_count,
+    }
+    return {key: int(value) for key, value in deleted.items()}
 
 
 def _utcnow() -> datetime:

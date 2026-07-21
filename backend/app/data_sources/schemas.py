@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 DataSourceType = Literal["azure_blob", "enedis_mock"]
 SyncFrequency = Literal["manual", "daily", "weekly", "monthly"]
 SyncRunStatus = Literal["running", "completed", "failed"]
-SyncRunTrigger = Literal["manual", "scheduled"]
+SyncRunTrigger = Literal["manual", "scheduled", "demo_seed"]
 ConnectionStatus = Literal["connected", "disconnected", "error"]
 AuthorizationStatus = Literal["pending", "active", "revoked", "expired"]
 EnedisSegment = Literal["C1", "C2", "C3", "C4", "C5", "P1", "P2", "P3", "P4"]

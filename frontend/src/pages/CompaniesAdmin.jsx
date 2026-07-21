@@ -262,14 +262,14 @@ const CompaniesAdmin = () => {
                       }))
                     }
                   />
-                  <span>Tenant con Enedis</span>
+                  <span>Tenant avec Enedis</span>
                 </label>
               </div>
 
               {form.enedis_enabled && (
                 <>
                   <div>
-                    <label>Edificios Enedis</label>
+                    <label>Bâtiments Enedis</label>
                     <input
                       type="number"
                       min="1"
@@ -285,7 +285,7 @@ const CompaniesAdmin = () => {
                     />
                   </div>
                   <div>
-                    <label>Historial inicial dias</label>
+                    <label>Historique initial (jours)</label>
                     <input
                       type="number"
                       min="0"
@@ -301,7 +301,7 @@ const CompaniesAdmin = () => {
                     />
                   </div>
                   <div>
-                    <label>Frecuencia SGE</label>
+                    <label>Fréquence SGE</label>
                     <select
                       value={form.enedis_sync_frequency}
                       onChange={(e) =>
@@ -311,14 +311,14 @@ const CompaniesAdmin = () => {
                         }))
                       }
                     >
-                      <option value="daily">Diaria</option>
-                      <option value="weekly">Semanal</option>
-                      <option value="monthly">Mensual</option>
-                      <option value="manual">Manual</option>
+                      <option value="daily">Quotidienne</option>
+                      <option value="weekly">Hebdomadaire</option>
+                      <option value="monthly">Mensuelle</option>
+                      <option value="manual">Manuelle</option>
                     </select>
                   </div>
                   <div>
-                    <label>Consentimiento</label>
+                    <label>Consentement</label>
                     <select
                       value={form.enedis_authorization_status}
                       onChange={(e) =>
@@ -328,10 +328,10 @@ const CompaniesAdmin = () => {
                         }))
                       }
                     >
-                      <option value="active">Activo</option>
-                      <option value="pending">Pendiente</option>
-                      <option value="revoked">Revocado</option>
-                      <option value="expired">Expirado</option>
+                      <option value="active">Actif</option>
+                      <option value="pending">En attente</option>
+                      <option value="revoked">Révoqué</option>
+                      <option value="expired">Expiré</option>
                     </select>
                   </div>
                 </>
@@ -390,7 +390,7 @@ const CompaniesAdmin = () => {
           </div>
           {tenants.length === 0 ? (
             <EmptyState
-              message="Crea el primer tenant antes de registrar usuarios o datos."
+              message="Créez le premier tenant avant d'enregistrer des utilisateurs ou des données."
               title="Aucun tenant disponible"
             />
           ) : (

@@ -85,7 +85,7 @@ describe('tenant lifecycle flows', () => {
     cy.contains('Solar Campus').should('be.visible')
   })
 
-  it('creates a tenant with Enedis onboarding enabled', () => {
+  it('creates an Enedis tenant without selecting an Azure building', () => {
     let tenants = [clone(tenantAcme)]
 
     cy.intercept('GET', '/api/v1/tenants', (req) => {
@@ -96,7 +96,7 @@ describe('tenant lifecycle flows', () => {
         tenant_id: 'enedis-lab',
         name: 'Enedis Lab',
         user_quota: 25,
-        allowed_building_ids: ['building-a'],
+        allowed_building_ids: [],
       })
       expect(req.body.enedis_mock).to.deep.equal({
         enabled: true,
@@ -140,12 +140,11 @@ describe('tenant lifecycle flows', () => {
     field('Slug').clear().type('enedis-lab')
     field('Utilisateur admin').clear().type('admin@enedis.test')
     field('Nom Admin').clear().type('Enedis Admin')
-    cy.contains('label', 'Tenant con Enedis').find('input').check()
-    field('Edificios Enedis').clear().type('4')
-    field('Historial inicial dias').clear().type('45')
-    field('Frecuencia SGE').select('weekly')
-    field('Consentimiento').select('pending')
-    field('Batiments autorises').select(['building-a'])
+    cy.contains('label', 'Tenant avec Enedis').find('input').check()
+    field('Bâtiments Enedis').clear().type('4')
+    field('Historique initial (jours)').clear().type('45')
+    field('Fréquence SGE').select('weekly')
+    field('Consentement').select('pending')
     cy.contains('button', 'Creer').click()
 
     cy.wait('@createEnedisTenant')

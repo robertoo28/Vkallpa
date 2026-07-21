@@ -72,33 +72,82 @@ describe('alert rules', () => {
     cy.wait('@tenants')
     cy.wait('@listAlerts')
 
-    cy.contains('Reglas de alerta').should('be.visible')
-    cy.contains('.alert-snapshot-grid div', 'Reglas activas')
+    cy.contains("Règles d'alerte").should('be.visible')
+    cy.contains('.alert-snapshot-grid div', 'Règles actives')
       .should('contain', '1')
 
-    field('Nombre').clear().type('Costo nocturno')
-    field('Condicion').select('cost_threshold')
-    field('Umbral').clear().type('450')
-    field('Destinatarios')
+    field('Nom').clear().type('Costo nocturno')
+    field('Condition').select('cost_threshold')
+    field('Seuil').clear().type('450')
+    field('Destinataires')
       .clear()
       .type('ops@acme.test, finanzas@acme.test')
     cy.contains('label', 'Email').find('input').check()
-    cy.contains('button', 'Crear regla').click()
+    cy.contains('button', 'Créer la règle').click()
 
     cy.wait('@createAlert')
-    cy.contains('Regla de alerta creada.').should('be.visible')
+    cy.contains("Règle d'alerte créée.").should('be.visible')
     cy.get('[data-testid="alert-rule-alert-rule-2"]').within(() => {
       cy.contains('Costo nocturno').should('be.visible')
-      cy.contains('Costo superado').should('be.visible')
+      cy.contains('Coût dépassé').should('be.visible')
     })
 
     cy.get('[data-testid="alert-rule-alert-rule-1"]').within(() => {
-      cy.contains('button', 'Pausar').click()
+      cy.contains('button', 'Mettre en pause').click()
     })
     cy.wait('@pauseAlert')
-    cy.contains('Regla pausada.').should('be.visible')
+    cy.contains('Règle mise en pause.').should('be.visible')
     cy.get('[data-testid="alert-rule-alert-rule-1"]').within(() => {
-      cy.contains('Pausada').should('be.visible')
+      cy.contains('En pause').should('be.visible')
     })
+  })
+
+  it('shows a live anomaly notification and marks it as read', () => {
+    let notification = clone(notificationsResponse.items[0])
+    let unreadCount = 1
+
+    cy.stubAdminCatalog()
+    cy.intercept('GET', '/api/v1/alerts*', alertRulesResponse).as('listAlerts')
+    cy.intercept('GET', '/api/v1/notifications/summary*', (req) => {
+      req.reply({ unread_count: unreadCount, total_count: 1 })
+    }).as('notificationSummary')
+    cy.intercept(
+      { method: 'GET', pathname: '/api/v1/notifications' },
+      (req) => {
+        req.reply({
+          body: {
+            items: [notification],
+            summary: { unread_count: unreadCount, total_count: 1 },
+          },
+        })
+      },
+    ).as('notifications')
+    cy.intercept('PATCH', '/api/v1/notifications/notification-1/read', (req) => {
+      notification = {
+        ...notification,
+        read_at: '2024-01-05T10:05:00.000Z',
+      }
+      unreadCount = 0
+      req.reply({ body: notification })
+    }).as('markNotificationRead')
+
+    cy.visitAuthenticated('/alerts')
+    cy.wait('@tenants')
+    cy.wait('@listAlerts')
+    cy.wait('@notifications')
+
+    cy.get('[data-testid="alert-notification-notification-1"]').within(() => {
+      cy.contains('Alerta V-Kallpa: Pico consumo campus').should('be.visible')
+      cy.contains('valor detectado 155.20').should('be.visible')
+      cy.contains('button', 'Marquer comme lue').click()
+    })
+    cy.wait('@markNotificationRead')
+      .its('response.body.read_at')
+      .should('eq', '2024-01-05T10:05:00.000Z')
+    cy.wait('@notifications')
+    cy.get('[data-testid="alert-notification-notification-1"]')
+      .should('not.have.class', 'unread')
+      .and('contain', 'Lue')
+    cy.contains('.alert-snapshot-grid div', 'Non lues').should('contain', '0')
   })
 })

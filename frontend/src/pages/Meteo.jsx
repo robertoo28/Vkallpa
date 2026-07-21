@@ -70,7 +70,7 @@ const Meteo = () => {
       setSummary(response)
     } catch {
       setSummary(null)
-      setError('No se pudo cargar la prevision meteorologica.')
+      setError('Impossible de charger les prévisions météorologiques.')
     } finally {
       setSummaryLoading(false)
     }
@@ -95,7 +95,7 @@ const Meteo = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -117,7 +117,7 @@ const Meteo = () => {
         setBuildings(response.items || [])
       } catch {
         setBuildings([])
-        setError('No se pudieron cargar los edificios.')
+        setError('Impossible de charger les bâtiments.')
       } finally {
         setBuildingsLoading(false)
       }
@@ -132,7 +132,7 @@ const Meteo = () => {
   }, [loadSummary])
 
   if (loading) {
-    return <LoadingState title="Cargando meteo" />
+    return <LoadingState title="Chargement de la météo" />
   }
 
   return (
@@ -142,7 +142,7 @@ const Meteo = () => {
       <section className="panel module-command-panel">
         <div className="panel-header">
           <div>
-            <h3>Meteo energetica</h3>
+            <h3>Météo énergétique</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -165,13 +165,13 @@ const Meteo = () => {
 
         <div className="filters module-filters">
           <div>
-            <label>Edificio</label>
+            <label>Bâtiment</label>
             <select
               disabled={buildingsLoading}
               value={selectedSite}
               onChange={(event) => setSelectedSite(event.target.value)}
             >
-              <option value="">Principal</option>
+              <option value="">Site principal</option>
               {buildings.map((building) => (
                 <option key={building.id} value={building.id}>
                   {building.label}
@@ -185,29 +185,29 @@ const Meteo = () => {
             onClick={loadSummary}
             type="button"
           >
-            {summaryLoading ? 'Actualizando' : 'Actualizar'}
+            {summaryLoading ? 'Actualisation' : 'Actualiser'}
           </button>
         </div>
       </section>
 
       <section className="kpi-grid module-kpi-grid">
         <div className="kpi">
-          <p>Temperatura</p>
+          <p>Température</p>
           <strong>{formatNumber(summary?.current?.temperature_c, ' °C')}</strong>
           <span className="kpi-meta">{formatDateTime(summary?.current?.time)}</span>
         </div>
         <div className="kpi">
-          <p>Humedad</p>
+          <p>Humidité</p>
           <strong>{formatNumber(summary?.current?.humidity_pct, '%', 0)}</strong>
           <span className="kpi-meta">{summary?.location?.label || '-'}</span>
         </div>
         <div className="kpi">
-          <p>Precipitacion</p>
+          <p>Précipitations</p>
           <strong>{formatNumber(summary?.current?.precipitation_mm, ' mm')}</strong>
-          <span className="kpi-meta">actual</span>
+          <span className="kpi-meta">actuelles</span>
         </div>
         <div className="kpi">
-          <p>Viento</p>
+          <p>Vent</p>
           <strong>{formatNumber(summary?.current?.wind_speed_kmh, ' km/h')}</strong>
           <span className="kpi-meta">{summary?.source?.provider || '-'}</span>
         </div>
@@ -216,29 +216,29 @@ const Meteo = () => {
       <section className="panel module-chart-panel">
         <div className="panel-header">
           <div>
-            <h3>Prevision horaria</h3>
+            <h3>Prévisions horaires</h3>
             <p className="panel-subtitle">
               {summary
-                ? `${hourly.length} puntos para ${summary.location.label}`
-                : 'Esperando datos meteorologicos'}
+                ? `${hourly.length} points pour ${summary.location.label}`
+                : 'En attente des données météorologiques'}
             </p>
           </div>
           <span className={`status-pill ${summaryLoading ? 'warning' : 'active'}`}>
-            {summaryLoading ? 'Cargando' : 'Open-Meteo'}
+            {summaryLoading ? 'Chargement' : 'Open-Meteo'}
           </span>
         </div>
 
         {summaryLoading ? (
-          <ChartSkeleton height={360} label="Cargando meteo" />
+          <ChartSkeleton height={360} label="Chargement de la météo" />
         ) : !summary ? (
           <EmptyState
             action={
               <button className="btn-secondary" onClick={loadSummary} type="button">
-                Reintentar
+                Réessayer
               </button>
             }
-            message="Sin una ubicacion valida no se puede consultar el pronostico."
-            title="Sin meteo disponible"
+            message="Sans emplacement valide, les prévisions ne peuvent pas être consultées."
+            title="Aucune donnée météo disponible"
           />
         ) : (
           <div data-testid="meteo-chart">
@@ -247,7 +247,7 @@ const Meteo = () => {
                 {
                   type: 'scatter',
                   mode: 'lines+markers',
-                  name: 'Temperatura',
+                  name: 'Température',
                   x: hourly.map((item) => item.time),
                   y: hourly.map((item) => item.temperature_c),
                   line: { color: '#0c323c', width: 3 },
@@ -255,7 +255,7 @@ const Meteo = () => {
                 },
                 {
                   type: 'bar',
-                  name: 'Precipitacion',
+                  name: 'Précipitations',
                   x: hourly.map((item) => item.time),
                   y: hourly.map((item) => item.precipitation_mm),
                   marker: { color: '#3c8f98' },
@@ -268,7 +268,7 @@ const Meteo = () => {
                 paper_bgcolor: 'transparent',
                 plot_bgcolor: 'transparent',
                 font: { color: '#0c323c' },
-                xaxis: { title: 'Hora' },
+                xaxis: { title: 'Heure' },
                 yaxis: { title: '°C' },
                 yaxis2: {
                   overlaying: 'y',
@@ -289,11 +289,11 @@ const Meteo = () => {
         <section className="panel">
           <div className="module-table">
             <div className="module-table-row module-table-header">
-              <span>Fecha</span>
-              <span>Promedio</span>
+              <span>Date</span>
+              <span>Moyenne</span>
               <span>Min / Max</span>
-              <span>Lluvia</span>
-              <span>Viento max</span>
+              <span>Pluie</span>
+              <span>Vent max.</span>
             </div>
             {daily.map((item) => (
               <div className="module-table-row" key={item.date}>

@@ -7,6 +7,7 @@ from backend.app.data_sources.schemas import (
     DataSourceConfigRequest,
     DataSourceFieldMapping,
     SyncFrequency,
+    SyncRunItem,
 )
 from backend.app.services.enedis_mock import calculate_next_sync
 
@@ -76,3 +77,17 @@ def test_azure_source_requires_container_but_enedis_does_not() -> None:
 
     assert config.name == "Enedis"
     assert config.container_name is None
+
+
+def test_sync_history_accepts_demo_seed_trigger() -> None:
+    """Seeded ingestion runs remain visible in the data-source history UI."""
+    item = SyncRunItem(
+        id="run-1",
+        tenant_id="demo-andes-campus",
+        source_type="enedis_mock",
+        trigger="demo_seed",
+        frequency="manual",
+        status="completed",
+    )
+
+    assert item.trigger == "demo_seed"

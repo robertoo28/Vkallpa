@@ -18,17 +18,17 @@ describe('prediction forecasting', () => {
     cy.wait('@buildings')
     cy.wait('@forecast')
 
-    cy.contains('Pronostico energetico').should('be.visible')
-    cy.contains('Energia proyectada').should('be.visible')
+    cy.contains('Prévisions énergétiques').should('be.visible')
+    cy.contains('Énergie prévue').should('be.visible')
     cy.get('[data-testid="forecast-chart"]').should('be.visible')
     cy.get('[data-testid="forecast-chart"] .js-plotly-plot').should('exist')
 
-    field('Edificio').select('building-a')
+    field('Bâtiment').select('building-a')
     cy.wait('@forecast')
       .its('request.url')
       .should('include', 'building_id=building-a')
 
-    field('Horizonte').select('48')
+    field('Horizon').select('48')
     cy.wait('@forecast')
       .its('request.url')
       .should('include', 'horizon_hours=48')

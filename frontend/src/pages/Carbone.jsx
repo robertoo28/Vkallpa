@@ -37,9 +37,9 @@ const formatNumber = (value, suffix = '', digits = 1) => {
 }
 
 const formatPeriod = (period) => {
-  const start = period?.start_date || 'sin inicio'
-  const end = period?.end_date || 'sin fin'
-  return `${start} a ${end}`
+  const start = period?.start_date || 'début indisponible'
+  const end = period?.end_date || 'fin indisponible'
+  return `${start} à ${end}`
 }
 
 const Carbone = () => {
@@ -76,7 +76,7 @@ const Carbone = () => {
       setSummary(response)
     } catch {
       setSummary(null)
-      setError('No se pudo cargar la huella de carbono.')
+      setError("Impossible de charger l'empreinte carbone.")
     } finally {
       setSummaryLoading(false)
     }
@@ -101,7 +101,7 @@ const Carbone = () => {
           setSelectedTenant(getTenantIdentifier(user.company))
         }
       } catch {
-        setError('No se pudieron cargar los tenants.')
+        setError('Impossible de charger les tenants.')
       } finally {
         setLoading(false)
       }
@@ -123,7 +123,7 @@ const Carbone = () => {
         setBuildings(response.items || [])
       } catch {
         setBuildings([])
-        setError('No se pudieron cargar los edificios.')
+        setError('Impossible de charger les bâtiments.')
       } finally {
         setBuildingsLoading(false)
       }
@@ -145,7 +145,7 @@ const Carbone = () => {
   }
 
   if (loading) {
-    return <LoadingState title="Cargando carbone" />
+    return <LoadingState title="Chargement du carbone" />
   }
 
   return (
@@ -155,7 +155,7 @@ const Carbone = () => {
       <section className="panel module-command-panel">
         <div className="panel-header">
           <div>
-            <h3>Carbone energetico</h3>
+            <h3>Empreinte carbone énergétique</h3>
             <p className="panel-subtitle">{selectedTenantName}</p>
           </div>
 
@@ -178,13 +178,13 @@ const Carbone = () => {
 
         <div className="filters carbone-filters">
           <div>
-            <label>Edificio</label>
+            <label>Bâtiment</label>
             <select
               disabled={buildingsLoading}
               value={filters.site_id}
               onChange={(event) => handleFilterChange('site_id', event.target.value)}
             >
-              <option value="">Todos</option>
+              <option value="">Tous</option>
               {buildings.map((building) => (
                 <option key={building.id} value={building.id}>
                   {building.label}
@@ -193,7 +193,7 @@ const Carbone = () => {
             </select>
           </div>
           <div>
-            <label>Desde</label>
+            <label>Du</label>
             <input
               type="date"
               value={filters.date_from}
@@ -203,7 +203,7 @@ const Carbone = () => {
             />
           </div>
           <div>
-            <label>Hasta</label>
+            <label>Au</label>
             <input
               type="date"
               value={filters.date_to}
@@ -216,26 +216,26 @@ const Carbone = () => {
             onClick={loadSummary}
             type="button"
           >
-            {summaryLoading ? 'Calculando' : 'Actualizar'}
+            {summaryLoading ? 'Calcul' : 'Actualiser'}
           </button>
         </div>
       </section>
 
       <section className="kpi-grid module-kpi-grid">
         <div className="kpi">
-          <p>Emisiones</p>
+          <p>Émissions</p>
           <strong>{formatNumber(summary?.totals?.carbon_tco2e, ' tCO2e', 2)}</strong>
           <span className="kpi-meta">{formatPeriod(summary?.period)}</span>
         </div>
         <div className="kpi">
-          <p>Energia</p>
+          <p>Énergie</p>
           <strong>{formatNumber(summary?.totals?.energy_kwh, ' kWh', 0)}</strong>
           <span className="kpi-meta">
-            {summary?.totals?.site_count || 0} sitios
+            {summary?.totals?.site_count || 0} sites
           </span>
         </div>
         <div className="kpi">
-          <p>Factor</p>
+          <p>Facteur</p>
           <strong>
             {formatNumber(
               summary?.emission_factor?.kg_co2e_per_kwh,
@@ -246,7 +246,7 @@ const Carbone = () => {
           <span className="kpi-meta">{summary?.emission_factor?.reference || '-'}</span>
         </div>
         <div className="kpi">
-          <p>Costo estimado</p>
+          <p>Coût estimé</p>
           <strong>
             {formatNumber(summary?.totals?.estimated_cost, '', 0)}
             {' '}
@@ -259,29 +259,29 @@ const Carbone = () => {
       <section className="panel module-chart-panel">
         <div className="panel-header">
           <div>
-            <h3>Emisiones por sitio</h3>
+            <h3>Émissions par site</h3>
             <p className="panel-subtitle">
               {summary
-                ? `${sites.length} sitios con datos de consumo`
-                : 'Esperando datos de carbono'}
+                ? `${sites.length} sites avec des données de consommation`
+                : 'En attente des données carbone'}
             </p>
           </div>
           <span className={`status-pill ${summaryLoading ? 'warning' : 'active'}`}>
-            {summaryLoading ? 'Calculando' : 'ADEME'}
+            {summaryLoading ? 'Calcul' : 'ADEME'}
           </span>
         </div>
 
         {summaryLoading ? (
-          <ChartSkeleton height={360} label="Calculando carbone" />
+          <ChartSkeleton height={360} label="Calcul de l'empreinte carbone" />
         ) : !summary ? (
           <EmptyState
             action={
               <button className="btn-secondary" onClick={loadSummary} type="button">
-                Reintentar
+                Réessayer
               </button>
             }
-            message="Sin consumo electrico no se puede estimar la huella."
-            title="Sin carbono disponible"
+            message="Sans consommation électrique, l'empreinte ne peut pas être estimée."
+            title="Aucune donnée carbone disponible"
           />
         ) : (
           <div data-testid="carbone-chart">
@@ -301,7 +301,7 @@ const Carbone = () => {
                 paper_bgcolor: 'transparent',
                 plot_bgcolor: 'transparent',
                 font: { color: '#0c323c' },
-                xaxis: { title: 'Sitio' },
+                xaxis: { title: 'Site' },
                 yaxis: { title: 'tCO2e', rangemode: 'tozero' },
               }}
               config={{ displayModeBar: false, responsive: true }}
@@ -315,9 +315,9 @@ const Carbone = () => {
         <section className="panel">
           <div className="module-table">
             <div className="module-table-row module-table-header">
-              <span>Sitio</span>
-              <span>Energia</span>
-              <span>Participacion</span>
+              <span>Site</span>
+              <span>Énergie</span>
+              <span>Part</span>
               <span>kgCO2e</span>
               <span>tCO2e</span>
             </div>

@@ -45,6 +45,7 @@ from .analytics import (
     build_energy_trends,
 )
 from .dashboard_filters import DashboardFilters, build_dashboard_filters
+from .file_storage import LocalFileStorage, get_local_storage_root
 
 ReportType = Literal["executive", "detailed", "compliance"]
 ReportFormat = Literal["pdf", "excel"]
@@ -129,7 +130,14 @@ def get_report_storage() -> ReportStorage:
     """Return the process-wide report storage implementation."""
     global _DEFAULT_REPORT_STORAGE
     if _DEFAULT_REPORT_STORAGE is None:
-        _DEFAULT_REPORT_STORAGE = AzureReportStorage()
+        local_root = get_local_storage_root()
+        if local_root is not None:
+            _DEFAULT_REPORT_STORAGE = LocalFileStorage(
+                local_root,
+                url_prefix="local://artifacts",
+            )
+        else:
+            _DEFAULT_REPORT_STORAGE = AzureReportStorage()
     return _DEFAULT_REPORT_STORAGE
 
 
